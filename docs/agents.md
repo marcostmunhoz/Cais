@@ -1,6 +1,6 @@
 # Agent access
 
-AI agents with a shell (Claude Code and others) query data and, with the user's approval, fix it through the `cais llm` command. The model is simple: **the agent asks, the user decides in Cais**. Cais keeps the credentials and never hands the command a password, token, host or credential id. What the agent's own SQL returns (`CURRENT_USER()`, `@@hostname`, `SHOW PROCESSLIST`, `enum` values in the schema) is queried data like any other and is not hidden.
+AI agents with a shell (Claude Code and others) query data and, with the user's approval, fix it through the `cais llm` command. The model is simple: **the agent asks, the user decides in Cais**. Cais keeps the credentials and never hands the command a password, token, host or credential id, nor, for an environment with the automatic certificate, its Google Cloud project or instance. What the agent's own SQL returns (`CURRENT_USER()`, `@@hostname`, `SHOW PROCESSLIST`, `enum` values in the schema) is queried data like any other and is not hidden.
 
 The security model behind this, with its known limits, is in [security.md](security.md).
 
@@ -108,7 +108,7 @@ pending_approval ──▶ rejected | expired
 - A pending request expires in **10 minutes**. With more than **20** pending, the next one is refused (`queue_full`).
 - A write runs all its statements in one transaction, on the agent's own connection (never in the user's tabs), and stops at the first error, with rollback. With no error and an open transaction, it becomes `awaiting_commit`: the user sees the affected rows per statement and chooses **Commit** or **Rollback**. Rollback is the default and is **automatic after 2 minutes**, so as not to hold locks.
 - `commit_unknown` means the connection dropped after the Commit was sent: check the database before repeating.
-- Editing or deleting an environment (host, port, TLS, credential, default database, production, name or Cais project; on BigQuery, also the Google Cloud project and the byte limit) or the credential it uses revokes its grants, expires the pending requests ("The environment changed.") and closes the agents' connections to it.
+- Editing or deleting an environment (host, port, TLS, `sql_mode` flags, credential, default database, production, name or Cais project; on BigQuery, also the Google Cloud project and the byte limit) or the credential it uses revokes its grants, expires the pending requests ("The environment changed.") and closes the agents' connections to it.
 
 ## Levels per environment
 

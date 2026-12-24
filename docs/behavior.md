@@ -7,7 +7,7 @@ How Cais behaves and why. Each rule gives its reason when it is not obvious. Age
 - **Production does not write by accident.** A production environment opens in Read-only; to write, you have to change the tab's mode, and Auto-commit on production asks for confirmation.
 - **Secrets do not leave the main process.** The interface sends the password once, when saving, and never receives it back. No password or token in any log.
 - **The interface does not know the engine.** Everything that depends on the database (dialect, keywords, introspection, statement classification) comes from the driver and the dialect. MySQL is the first engine and BigQuery the second (read-only).
-- **The app does not change `gcloud`.** It only lists the logged-in accounts and generates tokens: the Cloud SQL login token and the BigQuery access token.
+- **The app does not change `gcloud`.** It only lists the logged-in accounts and generates tokens: the Cloud SQL login token and the access token (for BigQuery and for fetching a Cloud SQL server CA).
 - **Few options.** A safe default is worth more than a setting. The fixed values in this document (row limits, inactivity time, agent levels) are fixed on purpose; a new option only gets in with its reason recorded here. The BigQuery preference **Estimate while typing** (off by default) has its reason recorded in "Estimate while typing" below.
 
 ## Screens
@@ -70,7 +70,7 @@ A MySQL environment may turn off flags of the server's `sql_mode` for its sessio
 - The token stays in memory for 50 minutes per account and service account, and never goes to a log.
 - **Finding `gcloud`:** an app opened from Finder (macOS) or the applications menu (Linux) does not inherit the shell's PATH. Cais looks in the current PATH, then through the login shell (`$SHELL -lc 'command -v gcloud'`, once) and then in `/usr/local/bin/gcloud`, `/opt/homebrew/bin/gcloud`, `~/google-cloud-sdk/bin/gcloud` and `/opt/homebrew/share/google-cloud-sdk/bin/gcloud` (macOS), and `/usr/bin/gcloud`, `/snap/bin/gcloud` and `/usr/lib/google-cloud-sdk/bin/gcloud` (Linux).
 - When the account needs to log in again, the error gives the command: `gcloud auth login <account>`.
-- The app only runs three commands: `gcloud auth list`, `gcloud sql generate-login-token` and `gcloud auth print-access-token --account=<account>` (with `--impersonate-service-account` when configured; this is the BigQuery token, kept in memory for 50 minutes, separate from the login token). No command that changes `gcloud`.
+- The app only runs three commands: `gcloud auth list`, `gcloud sql generate-login-token` and `gcloud auth print-access-token --account=<account>` (with `--impersonate-service-account` when configured; this is the access token for BigQuery and for the Cloud SQL Admin API, kept in memory for 50 minutes, separate from the login token). No command that changes `gcloud`.
 
 ## BigQuery (read-only)
 
@@ -125,7 +125,7 @@ Each statement goes through two layers, and a refusal in either one stops it fro
 
 ### Trail and language
 
-- BigQuery lines carry the job id, the estimated and the billed bytes (a re-read of the same job points at the job, without bytes: it was already billed) and, in the detail, the confirmation of a statement above the environment limit (the estimate and the limit, in the language in effect when the line was written).
+- What a BigQuery line carries is in [Trail](#trail); a re-read of the same job points at the job, without bytes, because it was already billed.
 - The texts come from the catalogs, in both languages, with the engine's term ("dataset") as the key. What goes to agents stays in English (see [agents.md](agents.md#bigquery)).
 
 ## Session modes
