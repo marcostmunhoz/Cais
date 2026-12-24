@@ -15,14 +15,43 @@ export interface TestMysql {
 
 const IMAGE = 'mysql:8.4';
 const PREFIX = 'cais-test-';
+/** Label with the pid of the run that started the container, so a run only removes what a dead run left behind. */
+const OWNER_LABEL = 'cais.test.owner';
 
 const docker = (...args: string[]): string =>
   execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
-/** Removes leftovers from crashed runs. Only touches containers named cais-test-*. */
+/** True when the labelled owner is a process that no longer exists. An unreadable label is left alone. */
+export function ownerGone(owner: string): boolean {
+  const pid = Number(owner);
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    // EPERM means the process exists and belongs to someone else
+    return (error as NodeJS.ErrnoException).code === 'ESRCH';
+  }
+}
+
+/**
+ * Removes leftovers from crashed runs: cais-test-* containers whose owning process is gone. Containers of a run in
+ * progress (another worktree, or integration beside e2e) and containers without the owner label are not touched.
+ */
 export function removeLeftovers(): void {
-  const ids = docker('ps', '-aq', '--filter', `name=${PREFIX}`);
-  if (ids) docker('rm', '-f', ...ids.split('\n'));
+  const list = docker(
+    'ps', '-a', '--filter', `name=${PREFIX}`, '--filter', `label=${OWNER_LABEL}`,
+    '--format', `{{.ID}} {{.Label "${OWNER_LABEL}"}}`,
+  );
+  for (const line of list.split('\n')) {
+    const [id, owner] = line.split(' ');
+    if (!id || !ownerGone(owner ?? '')) continue;
+    try {
+      docker('rm', '-f', id);
+    } catch {
+      // another run is removing it
+    }
+  }
 }
 
 async function waitReady(port: number, user: string, password: string, database: string): Promise<void> {
@@ -52,6 +81,7 @@ export async function startMysql(): Promise<TestMysql> {
   const database = 'cais_test';
   docker(
     'run', '-d', '--name', name,
+    '--label', `${OWNER_LABEL}=${process.pid}`,
     '-e', `MYSQL_ROOT_PASSWORD=${rootPassword}`,
     '-e', `MYSQL_USER=${user}`, '-e', `MYSQL_PASSWORD=${password}`, '-e', `MYSQL_DATABASE=${database}`,
     '-p', '127.0.0.1::3306',

@@ -377,8 +377,16 @@ test('Estimate while typing: off by default; on, the statement under the cursor 
   expect(fake.requestsTo('/tables/', 'GET').length).toBe(tablesBefore);
   await page.getByTestId('trail-entry').click();
   const trail = dialog('Trilha');
+  // the only line with this text is the refusal of the DML test above: the refused estimate added none. One row also
+  // proves the filtered list has loaded, so the empty search after it is not answered by a list still on its way
   await trail.getByTestId('trail-search').fill('vendas.pedidos WHERE id = 1');
+  await expect(trail.getByTestId('trail-row')).toHaveCount(1);
+  // a text only the estimate ever saw
+  await trail.getByTestId('trail-search').fill('valr');
   await expect(trail.getByTestId('trail-row')).toHaveCount(0);
+  // the panel keeps its search when closed: clear it, or the next test opens a filtered Trail
+  await trail.getByTestId('trail-search').fill('');
+  await expect(trail.getByTestId('trail-row').first()).toBeVisible();
   await trail.getByRole('button', { name: 'Fechar' }).click();
 
   // off again: the readout and the marks go, and typing sends nothing

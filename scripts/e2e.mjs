@@ -12,7 +12,8 @@ if (process.platform === 'linux' && !env.CI && !env.CAIS_XVFB) {
   if (found.error) {
     console.log('xvfb-run not found: e2e windows will open on the desktop. Install it (package: xvfb) to run headless.');
   } else {
-    argv = ['xvfb-run', '-a', ...command];
+    // Set the screen size: some distributions default to 640x480, too small for the 1280x800 app window.
+    argv = ['xvfb-run', '-a', '-s', '-screen 0 1280x1024x24', ...command];
     env.CAIS_XVFB = '1';
   }
 }
