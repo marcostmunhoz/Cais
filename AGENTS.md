@@ -38,15 +38,17 @@ Before changing behavior, read [docs/behavior.md](docs/behavior.md) (what the pr
 
 - TypeScript `strict`; code, identifiers and comments in English. The documentation in `docs/` and the README are in English too.
 - Dependencies with exact versions (no `^`), `package-lock.json` committed.
-- The lockfile changes with the npm version: use npm 11.x on both machines. Dependency install scripts must be in the `package.json` `allowScripts` (`npm install-scripts ls` must show nothing pending).
+- `.npmrc` only installs versions published at least 7 days ago (`min-release-age`) and refuses git, URL, file and folder dependencies. For an urgent security fix, pass `--min-release-age=0` to that one command and say why in the commit; without it, `npm audit fix` skips a younger patch with no warning.
+- `@types/node` stays on 20.x: the CLI runs on Node 20 or newer, and the types must not offer it newer APIs.
+- The lockfile changes with the npm version: use npm 11.10 or newer 11.x on both machines. Dependency install scripts must be reviewed in the `package.json` `allowScripts`: with `strict-allow-scripts` in `.npmrc`, `npm ci` fails on one that is not.
 - `src/shared` is pure TypeScript: no Node, no DOM.
-- `vitest` stays on 4.x (5.x requires Node 22). `typescript` is on 7.x: no `baseUrl`, aliases use `paths` with `./`.
+- `vitest` stays on 4.x (a new major is a change of its own, never a routine update). `typescript` is on 7.x: no `baseUrl`, aliases use `paths` with `./`.
 - The CSP keeps `style-src 'unsafe-inline'` because CodeMirror injects styles. The MySQL syntax check runs in a module Web Worker (`src/renderer/lib/syntax/worker.ts`); `script-src 'self'` is enough, no `worker-src`.
 - `dt-sql-parser` (grammar for the error underline, a development dependency bundled in the worker) ships ES modules without extensions: Vitest reads it through `server.deps.inline` in both configs. The list of what the grammar misreads (`src/renderer/lib/syntax/mysql.ts`) has a test against its vocabulary (`tests/unit/syntax-mysql.test.ts`): when the package version changes, the test shows what changed.
 
 ## Commands
 
-All run from the project root, with Node 20.19 or newer and npm.
+All run from the project root, with Node 22.12 or newer and npm 11.10 or newer 11.x.
 
 | Command | What it does |
 |---|---|
@@ -68,6 +70,7 @@ All run from the project root, with Node 20.19 or newer and npm.
 - `main` is protected: no direct pushes, the `check` status is required and the branch must be up to date. The version bump goes in through a PR, in one of two ways: as the last commit of a feature PR (`npm version x.y.z --no-git-tag-version`, commit `chore(release): x.y.z`), or with `npm run release -- x.y.z`, which opens a `release/x.y.z` PR, waits for its `check`, merges it (merge commit) and continues. Either way the script (`scripts/release.mjs`, `--dry-run` prints the steps) then waits for the `check` on the merge commit on main, creates the `vx.y.z` tag on that tested commit and pushes only the tag. Run it from a clean, up-to-date `main` with `gh` authenticated. The `release.yml` workflow checks that the tag matches the `package.json` version, runs `npm run check`, builds the deb (Linux) and the dmg (macOS arm64, ad-hoc signing) and publishes the GitHub Release with both files and `SHA256SUMS.txt`.
 - Tags and releases are made only by the user, never by an agent, unless the user asks.
 - CI (`ci.yml`) runs `npm run check` on Linux on every push to any branch, and the result shows on the pull request. A first `gate` job skips a push whose tree already passed in an earlier successful run (so a merge commit of an up-to-date branch is not tested twice); `workflow_dispatch` and the tag call from `release.yml` always run the full check. It fails open: a failed gate runs the `check`, and a cancelled run never becomes green (a skipped job counts as success for a required check). macOS only runs on release, because its minutes cost 10 times more.
+- CI audits the dependencies right after `npm ci`: a `high` advisory in the runtime dependencies (`npm audit --omit=dev`) or a `critical` one anywhere fails the run, releases included. A newly published advisory can turn an unrelated branch red.
 - Actions are pinned by full SHA, with the version in a comment. Only `actions/*`, and the only secret is `github.token`.
 
 ## Tests

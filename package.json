@@ -7,6 +7,9 @@
   "main": "out/main/index.js",
   "author": "Cais",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build && node scripts/build-cli.mjs",

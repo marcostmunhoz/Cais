@@ -30,7 +30,7 @@ Cais is a desktop SQL client for MySQL and, read-only, for BigQuery, built with 
 
 ## Requirements
 
-- Node 20.19 or newer and npm 11.x (the lockfile changes with the npm version).
+- Node 22.12 or newer and npm 11.10 or newer 11.x (the lockfile changes with the npm version). The `cais` command of an installed app only needs Node 20 or newer.
 - Docker, only for `npm run integration` and `npm run e2e`: they start a `mysql:8.4` container named `cais-test-*` on a random port and remove it on their own.
 - To sign in to Cloud SQL through IAM: the Google Cloud SDK (`gcloud`) installed with the account signed in, and the instance prepared (see [IAM login on Cloud SQL](docs/behavior.md#iam-login-on-cloud-sql)).
 - To use BigQuery: `gcloud` with the account signed in (Cais asks `gcloud auth print-access-token` for the token), and the account with `roles/bigquery.jobUser` on the project and `roles/bigquery.dataViewer` on the datasets it reads (see [BigQuery](docs/behavior.md#bigquery-read-only)). Docker is not needed for the BigQuery tests: they use a local fake server.

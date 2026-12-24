@@ -158,6 +158,13 @@ Both run in the main process from the application menu: there is no IPC channel 
 - **Registry protection:** each environment (with the project name, the credential and the encrypted password it uses) and the agent access switch are signed with HMAC-SHA256, with a key kept in `seal.json` and encrypted by the system vault. An environment that does not check out when the app opens is blocked (nothing connects to it), marked as production and set to "Everything needs approval", until the user reviews and saves it. Without `seal.json`, all of them end up that way: deleting the file does not make anything trusted. "Test connection" with the credential of a blocked environment is refused, because the host of the draft may be the edited one. Agent access that is on without a signature opens off. Details in [behavior.md](behavior.md#registry-protection).
 - **Chained Trail:** each line carries an HMAC of the line with the code of the previous one from the same day, with the same key. A line that was changed, inserted, deleted in the middle or has no code shows up as "does not check out", also when the key was recreated. Agent lines for one day stop at 64 MB, so an agent cannot make the day unreadable.
 
+## Supply chain
+
+- **Versions:** dependencies are pinned to exact versions and the lockfile is committed; CI and releases install with `npm ci`.
+- **Install rules** (`.npmrc`): a version must have been published at least 7 days before it can be added, git, URL, file and folder dependencies are refused, and `npm ci` fails on an install script that was not reviewed in `allowScripts`.
+- **Audit in CI:** a `high` advisory in the runtime dependencies or a `critical` one in any dependency fails the run. Electron and the libraries bundled into the app (the interface, the editor, the SQL parser, input validation) are development dependencies to npm, so the runtime audit does not cover them: a `high` advisory in one of them does not fail CI.
+- **Updates:** Dependabot (`.github/dependabot.yml`) proposes weekly updates of packages and GitHub Actions with the same 7-day wait.
+
 ## Known limits
 
 - **A username-and-password credential connects without TLS.** The password does not go in clear in the handshake, but queries and results do: use a private network or VPN. IAM requires TLS, without verifying the certificate (Cloud SQL uses its own CA), so whoever controls the route to the instance can intercept the token, which is valid for 1 hour.
