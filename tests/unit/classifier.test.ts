@@ -317,6 +317,18 @@ describe('classify: agent bypasses', () => {
     "SELECT service_get_write_locks('ns','l',0)",
     "SELECT WAIT_FOR_EXECUTED_GTID_SET('x', 10)",
     "SET @x = (SELECT source_pos_wait('f', 4))",
+    'SELECT load_rewrite_rules()',
+    'SELECT flush_rewrite_rules()',
+    "SELECT firewall_group_enlist('g', 'u@h')",
+    "SELECT firewall_group_delist('g', 'u@h')",
+    "SELECT set_firewall_mode('u@h', 'OFF')",
+    'SELECT read_firewall_groups()',
+    "SELECT read_firewall_users('u@h', 'OFF')",
+    "SELECT mysqlbackup_page_track_set(true)",
+    'SELECT mysqlbackup_page_track_purge_up_to(1)',
+    "SELECT option_tracker_option_register('a', 'b')",
+    "SELECT option_tracker_option_unregister('a')",
+    "SELECT option_tracker_usage_set('a', 1)",
   ])('refuses server-state functions in read-only: %s', (sql) => {
     expect(ro(sql)).toBe(false);
   });
