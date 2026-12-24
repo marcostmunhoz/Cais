@@ -46,12 +46,11 @@ async function attempt(options: HostileOptions, overrides: Partial<MysqlConnectP
 const sent = (s: HostileServer) => s.packets.filter((p, i) => !(i === 0 && !p.secure && p.data.length === 32 && p.data.readUInt32LE(0) & 0x800) && !(p.data.length === 1 && p.data[0] === 1));
 const everything = (s: HostileServer): Buffer => Buffer.concat(s.packets.map((p) => p.data));
 
-const sha256 = (data: Buffer | string): Buffer => createHash('sha256').update(data).digest();
+const sha256 = (data: Buffer): Buffer => createHash('sha256').update(data).digest();
 const xor = (a: Buffer, b: Buffer): Buffer => Buffer.from(a.map((x, i) => x ^ b[i % b.length]!));
-const sha2Token = (scramble: Buffer): Buffer => {
-  const once = sha256(PASSWORD);
-  return xor(once, sha256(Buffer.concat([sha256(once), scramble])));
-};
+/** SHA-256 of PASSWORD, written out: the first step of the caching_sha2_password token. */
+const STAGE_1 = Buffer.from('3ff4b4d444097d0fa6f4c4b5b96f3ab4d26b21b03740f8bdf50b190eff2c3b49', 'hex');
+const sha2Token = (scramble: Buffer): Buffer => xor(STAGE_1, sha256(Buffer.concat([sha256(STAGE_1), scramble])));
 
 const NO_TLS = 'O servidor, ou algo no caminho até ele, não oferece TLS.';
 const PLAIN_ONLY = 'Sem TLS, o Cais só entra com caching_sha2_password e a chave pública do servidor cadastrada.';
