@@ -9,9 +9,22 @@ export const en: Shape<typeof ptBR> = {
   credentialNoPassword: (p) => `The credential "${p.name}" has no saved password.`,
   /** Refusals before connecting: the environment's TLS setting does not allow it. */
   tls: {
-    iamNeedsCa: 'With Google IAM, Cais only connects over TLS verified with the server’s CA. Open the environment in the Registry and paste the CA under TLS.',
+    iamNeedsCa:
+      'With Google IAM, Cais only connects over TLS verified with the instance’s CA. Open the environment in the Registry and, under TLS, give the Google Cloud project and the instance name, or paste the server’s CA.',
     cloudSqlNeedsIam: 'The automatic certificate only works with a Google IAM credential. Adjust the environment’s TLS in the Registry.',
-    cloudSqlUnavailable: 'Fetching the certificate automatically is not available yet. Paste the server’s CA in the environment.',
+  },
+  /** The automatic certificate could not be fetched. No project or instance in these: agents read them too. */
+  cloudSql: {
+    unauthenticated:
+      'Google Cloud did not accept the account token when asked for the server CA. Run `gcloud auth login` in the terminal, or paste the server’s CA in the environment.',
+    forbidden:
+      'Google Cloud refused to hand over the server CA: the account may lack permission on the instance (the Cloud SQL Instance User role), or the Cloud SQL Admin API is off in the project. You can also paste the server’s CA in the environment.',
+    notFound:
+      'Google Cloud found no such project or instance. Check the two names in the environment, or paste the server’s CA.',
+    noResponse: 'No response from sqladmin.googleapis.com when asking for the server CA. Check the network and the proxy, or paste the server’s CA in the environment.',
+    unusable: 'Google Cloud did not answer with a usable server certificate. Try again, or paste the server’s CA in the environment.',
+    noNames:
+      'This instance’s CA is shared, and Google Cloud returned no DNS name to check its certificate against. Paste the server’s CA in the environment.',
   },
   driver: {
     unknownHost: (p) => `Host ${p.host} not found.`,
@@ -23,6 +36,10 @@ export const en: Shape<typeof ptBR> = {
       'The server’s certificate is not for this host. Use the name in the certificate as the host. If you trust this CA only for this server, you can turn off the host name check.',
     certificateInvalid:
       'The server’s certificate could not be verified. It may have been renewed or replaced, or someone may be intercepting the connection. Check the environment’s server CA against a trusted source.',
+    cloudSqlName:
+      'The server’s certificate is not for this Cloud SQL instance. Check the host, the project and the instance name in the environment.',
+    cloudSqlCertificate:
+      'The server’s certificate does not verify against the instance’s CA from Google Cloud. The host may lead to another server, the certificate may have just been renewed, or someone may be intercepting the connection.',
     loginMethod: 'The server asked for a login method that Cais does not use on this connection.',
     plainLoginOnly: 'Without TLS, Cais only logs in with caching_sha2_password and the server’s registered public key.',
     plainPasswordRefused:

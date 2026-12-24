@@ -362,6 +362,13 @@ describe('escaping', () => {
 });
 
 describe('describeEvent: closed values', () => {
+  it('a failed server CA fetch is a closed reason and a duration, nothing else', () => {
+    const event = { kind: 'cloudsql-ca-failed', reason: 'forbidden', ms: 12.4 } as const;
+    expect(describeEvent(event)).toEqual({ level: 'warn', source: 'cloudsql', message: 'server CA fetch failed reason=forbidden ms=12' });
+    const odd = { ...event, reason: 'my-project/instance', project: 'my-project' } as unknown as LogEvent;
+    expect(describeEvent(odd).message).toBe('server CA fetch failed reason=unknown ms=12');
+  });
+
   it('replaces a value that does not fit with unknown', () => {
     const odd = {
       kind: 'app-start',

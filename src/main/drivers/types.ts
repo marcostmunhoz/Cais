@@ -2,8 +2,19 @@ import type { Engine, MysqlTls, SessionMode } from '@shared/model';
 import type { SchemaTree, StatementError, StatementResult } from '@shared/results';
 import type { MessageRef } from '@shared/i18n';
 
-/** The TLS setting as the driver takes it. 'cloudsql' is not connectable yet: its CA has to be resolved first. */
-export type MysqlConnectTls = Exclude<MysqlTls, { mode: 'cloudsql' }>;
+/** The automatic certificate mode once its CA is in hand. */
+export interface CloudSqlConnectTls {
+  mode: 'cloudsql';
+  /** The instance's CA, PEM. */
+  ca: string;
+  /** Names the certificate may be for, tried in order; empty: the CA alone identifies the instance. */
+  names: readonly string[];
+  /** Asks Google Cloud again: the new setting when the CA, its mode or the names changed, otherwise undefined. */
+  refresh(): Promise<CloudSqlConnectTls | undefined>;
+}
+
+/** The TLS setting as the driver takes it. */
+export type MysqlConnectTls = Exclude<MysqlTls, { mode: 'cloudsql' }> | CloudSqlConnectTls;
 
 export interface MysqlConnectParams {
   /** Absent in older callers and tests: MySQL is the default. */

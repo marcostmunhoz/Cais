@@ -297,6 +297,10 @@ function EnvironmentForm({
   const [tlsCa, setTlsCa] = useState(sourceTls?.mode === 'verify' ? (sourceTls.ca ?? '') : '');
   const [checkName, setCheckName] = useState(sourceTls?.mode === 'verify' ? sourceTls.checkName : true);
   const [serverKey, setServerKey] = useState(sourceTls?.mode === 'off' ? sourceTls.serverPublicKey : '');
+  // Google IAM: the certificate is fetched from Google Cloud unless a CA was pasted
+  const [pasted, setPasted] = useState(sourceTls?.mode === 'verify' && !!sourceTls.ca);
+  const [sqlProject, setSqlProject] = useState(sourceTls?.mode === 'cloudsql' ? sourceTls.project : '');
+  const [sqlInstance, setSqlInstance] = useState(sourceTls?.mode === 'cloudsql' ? sourceTls.instance : '');
   const [gcpProject, setGcpProject] = useState(source?.engine === 'bigquery' ? source.gcpProject : '');
   // GiB, 100 filled in on a new environment; empty means no limit
   const [maxGib, setMaxGib] = useState(
@@ -344,11 +348,11 @@ function EnvironmentForm({
   // Google IAM always uses verified TLS
   const iam = catalog.credentials.find((c) => c.id === credentialId)?.kind === 'gcloud-iam';
   const plain = !iam && tlsOff;
+  const automatic = iam && !pasted;
   const mysqlTls = (): MysqlTls => {
     if (plain) return { mode: 'off', serverPublicKey: serverKey };
-    if (tlsCa.trim()) return { mode: 'verify', ca: tlsCa, checkName };
-    // the automatic certificate is kept while no CA replaces it
-    return iam && sourceTls?.mode === 'cloudsql' ? sourceTls : { mode: 'verify', checkName: true };
+    if (automatic) return { mode: 'cloudsql', project: sqlProject.trim(), instance: sqlInstance.trim() };
+    return tlsCa.trim() ? { mode: 'verify', ca: tlsCa, checkName } : { mode: 'verify', checkName: true };
   };
 
   const onName = (value: string) => {
@@ -617,7 +621,58 @@ function EnvironmentForm({
               </div>
             </div>
           )}
-          {plain ? (
+          {iam && (
+            <div className="field">
+              <span className="label">{v.tls}</span>
+              <div className="seg" role="radiogroup" aria-label={v.tls} style={{ alignSelf: 'flex-start' }} data-testid="env-tls-iam">
+                {[false, true].map((paste) => (
+                  <button
+                    key={String(paste)}
+                    type="button"
+                    role="radio"
+                    aria-checked={pasted === paste}
+                    className={pasted === paste ? 'on' : ''}
+                    onClick={() => {
+                      setPasted(paste);
+                      onDirty?.();
+                    }}
+                  >
+                    {paste ? v.tlsPasted : v.tlsAutomatic}
+                  </button>
+                ))}
+              </div>
+              {automatic && <span className="hint">{v.tlsAutomaticHint}</span>}
+            </div>
+          )}
+          {automatic ? (
+            <>
+              <div className="field">
+                <label htmlFor="env-sql-project">{v.gcpProject}</label>
+                <input
+                  id="env-sql-project"
+                  className="input"
+                  value={sqlProject}
+                  onChange={(e) => setSqlProject(e.target.value)}
+                  placeholder={v.gcpProjectPlaceholder}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <span className="hint">{v.sqlProjectHint}</span>
+              </div>
+              <div className="field">
+                <label htmlFor="env-sql-instance">{v.sqlInstance}</label>
+                <input
+                  id="env-sql-instance"
+                  className="input"
+                  value={sqlInstance}
+                  onChange={(e) => setSqlInstance(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <span className="hint">{v.sqlInstanceHint}</span>
+              </div>
+            </>
+          ) : plain ? (
             <div className="field">
               <label htmlFor="env-tls-key">{v.tlsKey}</label>
               <textarea
@@ -644,9 +699,6 @@ function EnvironmentForm({
                 spellCheck={false}
               />
               <span className="hint">{iam ? v.tlsCaIamHint : v.tlsCaHint}</span>
-              {iam && sourceTls?.mode === 'cloudsql' && (
-                <span className="hint">{v.tlsCloudSql({ project: sourceTls.project, instance: sourceTls.instance })}</span>
-              )}
               <label className="check">
                 <input type="checkbox" checked={!tlsCa.trim() || checkName} disabled={!tlsCa.trim()} onChange={(e) => setCheckName(e.target.checked)} />
                 {v.tlsCheckName}

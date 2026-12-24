@@ -160,7 +160,7 @@ describe('connection parameters', () => {
     ['no setting', undefined],
     ['off', { mode: 'off', serverPublicKey: publicKey }],
     ['no CA', { mode: 'verify', checkName: true }],
-    ['the automatic mode, not available yet', { mode: 'cloudsql', project: 'my-project-1', instance: 'main' }],
+    ['the automatic mode, with nothing to fetch the CA with', { mode: 'cloudsql', project: 'my-project-1', instance: 'main' }],
   ])('IAM with %s asks gcloud for no token', async (_name, tls) => {
     asked.length = 0;
     await expect(params(iam, tls)).rejects.toMatchObject({ code: 'tls-setup' });

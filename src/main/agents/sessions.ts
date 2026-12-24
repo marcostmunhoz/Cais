@@ -142,6 +142,15 @@ function connectionFailure(error: unknown, environment: Environment): AgentError
     );
   }
   if (error instanceof CaisError && error.code === 'tls-setup') return new AgentError(ref('agentsUi.error.tlsSetup'), 'connection_failed');
+  // the messages about the server CA name no project or instance
+  if (error instanceof CaisError && error.code === 'cloudsql-ca' && error.ref) {
+    return new AgentError(
+      m().agentsUi.error.connectFailedDetail({ detail: error.message }),
+      'connection_failed',
+      undefined,
+      ref('agentsUi.error.connectFailedDetail', { detail: renderRef(error.ref, AGENT_LOCALE) }),
+    );
+  }
   if (error instanceof CaisError) return new AgentError(ref('agentsUi.error.credentialUnavailable'), 'credential_unavailable');
   return new AgentError(ref('agentsUi.error.connectFailed'), 'connection_failed');
 }

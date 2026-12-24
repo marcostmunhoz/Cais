@@ -7,6 +7,7 @@ import { connectionTargetKey } from '@shared/engines';
 import { TRAIL_RETENTION_DAYS } from '@shared/agents';
 import { m } from '@shared/i18n';
 import type { SchemaTree } from '@shared/results';
+import type { CloudSqlCas } from './auth/cloudsql-ca';
 import { connectParamsFor, type CredentialSources } from './auth/credentials';
 import type { GcloudTokenProvider } from './auth/gcloud';
 import type { AgentAccess } from './agents/access';
@@ -35,6 +36,8 @@ export interface Services {
   listGcloudAccounts?: () => ReturnType<GcloudTokenProvider['listAccounts']>;
   /** BigQuery access token; the gcloud provider when absent (the e2e hook replaces it with a fixed fake). */
   getAccessToken?: CredentialSources['getAccessToken'];
+  /** Server CAs of Cloud SQL instances: Test connection resolves them like a session does. */
+  cloudSqlCas?: CloudSqlCas;
   sessions: SessionManager;
   /** Called after a session closes, to continue a pending quit. */
   afterSessionClose(): void;
@@ -70,7 +73,8 @@ const environmentBase = {
 const pem = z.string().max(MAX_PEM_BYTES);
 const mysqlTls = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('verify'), ca: pem.optional(), checkName: z.boolean() }),
-  z.object({ mode: z.literal('cloudsql'), project: z.string().min(1).max(100), instance: z.string().min(1).max(100) }),
+  // empty names are refused with their own message by the catalog
+  z.object({ mode: z.literal('cloudsql'), project: z.string().max(100), instance: z.string().max(100) }),
   z.object({ mode: z.literal('off'), serverPublicKey: pem }),
 ]);
 const environmentInput = z.discriminatedUnion('engine', [
@@ -213,6 +217,7 @@ export function registerIpc(services: Services): void {
     getPassword: (credentialId) => store.getPassword(credentialId),
     getToken: (account, sa) => gcloud.getToken(account, sa),
     getAccessToken: services.getAccessToken ?? ((account, sa, opts) => gcloud.getAccessToken(account, sa, opts)),
+    cloudSqlCas: services.cloudSqlCas,
   };
   const paramsFor = (target: Parameters<typeof connectParamsFor>[0], database?: string) =>
     connectParamsFor(target, database, { getCredential: (credentialId) => store.getCredential(credentialId), sources, origin: 'person' });

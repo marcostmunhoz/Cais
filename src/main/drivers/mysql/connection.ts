@@ -1,7 +1,7 @@
 import net from 'node:net';
 import tls from 'node:tls';
 import mysql from 'mysql2';
-import type { ConnectParams, MysqlConnectParams } from '../types';
+import type { CloudSqlConnectTls, ConnectParams, MysqlConnectParams } from '../types';
 
 /** The driver is picked by engine; parameters of another engine never get here. */
 export function mysqlParams(params: ConnectParams): MysqlConnectParams {
@@ -16,9 +16,12 @@ export class AuthRefused extends Error {
   }
 }
 
-export function buildConnectionOptions(params: MysqlConnectParams): mysql.ConnectionOptions {
+/** `certificateName`: the name the certificate must be for (automatic mode); the socket still goes to `params.host`. */
+export function buildConnectionOptions(params: MysqlConnectParams, certificateName?: string): mysql.ConnectionOptions {
+  // mysql2 takes the TLS server name and the checked identity from `host`
+  const identity = certificateName ?? params.host;
   const options: mysql.ConnectionOptions = {
-    host: params.host,
+    host: identity,
     port: params.port,
     user: params.user,
     dateStrings: true,
@@ -43,7 +46,8 @@ export function buildConnectionOptions(params: MysqlConnectParams): mysql.Connec
     options.authPlugins = plainAuthPlugins(params.password ?? '', params.tls.serverPublicKey);
     return options;
   }
-  const { ca, checkName } = params.tls;
+  const { ca } = params.tls;
+  const checkName = params.tls.mode === 'cloudsql' ? certificateName !== undefined : params.tls.checkName;
   if (params.password !== undefined) options.password = params.password;
   // a new object every time: mysql2 keys its TLS session cache on it, so nothing is resumed across settings
   options.ssl = {
@@ -52,7 +56,7 @@ export function buildConnectionOptions(params: MysqlConnectParams): mysql.Connec
     verifyIdentity: checkName,
     minVersion: 'TLSv1.2',
   } as mysql.SslOptions;
-  options.stream = () => dial(params.host, params.port);
+  options.stream = () => dial(params.host, params.port, identity);
   if (params.authPlugin === 'mysql_clear_password') {
     const token = params.password ?? '';
     options.authPlugins = {
@@ -67,9 +71,9 @@ export function buildConnectionOptions(params: MysqlConnectParams): mysql.Connec
  * against "localhost"; `_host` is what Node reads instead (tests/unit/mysql-tls.test.ts fails if that changes).
  * mysql2 leaves the socket options to whoever passes a stream.
  */
-function dial(host: string, port: number): net.Socket {
+function dial(host: string, port: number, identity: string): net.Socket {
   const socket = net.connect(port, host);
-  (socket as unknown as { _host: string })._host = host;
+  (socket as unknown as { _host: string })._host = identity;
   socket.setNoDelay(true);
   socket.once('connect', () => socket.setKeepAlive(true, 10000));
   return socket;
@@ -101,9 +105,19 @@ function plainAuthPlugins(password: string, serverPublicKey: string): NonNullabl
   };
 }
 
-export function connect(params: MysqlConnectParams): Promise<mysql.Connection> {
+/** Why a certificate was refused, when that is what ended the connection (mysql2 replaces Node's own code). */
+export function certificateProblem(error: unknown): 'name' | 'invalid' | undefined {
+  const raw = (error ?? {}) as { code?: string; reason?: string; cert?: unknown; syscall?: string; library?: string; message?: string };
+  if (raw.code !== 'HANDSHAKE_SSL_ERROR') return undefined;
+  if (raw.reason && raw.cert) return 'name';
+  // a socket or protocol error says nothing about the certificate
+  if (raw.syscall || raw.library || /socket disconnected/i.test(raw.message ?? '')) return undefined;
+  return 'invalid';
+}
+
+function open(options: mysql.ConnectionOptions): Promise<mysql.Connection> {
   return new Promise((resolve, reject) => {
-    const conn = mysql.createConnection(buildConnectionOptions(params));
+    const conn = mysql.createConnection(options);
     conn.once('error', reject);
     conn.connect((error) => {
       conn.removeListener('error', reject);
@@ -115,6 +129,36 @@ export function connect(params: MysqlConnectParams): Promise<mysql.Connection> {
       resolve(conn);
     });
   });
+}
+
+/** How many of the instance's names are tried, each with a full verification. */
+const MAX_NAMES_TRIED = 4;
+
+/** The next name is tried only when the certificate is for another one; nothing is sent on a mismatch. */
+async function openByName(params: MysqlConnectParams, tlsSetting: CloudSqlConnectTls): Promise<mysql.Connection> {
+  const [first, ...others] = tlsSetting.names.slice(0, MAX_NAMES_TRIED);
+  let attempt = open(buildConnectionOptions(params, first));
+  for (const name of others) {
+    attempt = attempt.catch((error: unknown) => {
+      if (certificateProblem(error) !== 'name') throw error;
+      return open(buildConnectionOptions(params, name));
+    });
+  }
+  return attempt;
+}
+
+export async function connect(params: MysqlConnectParams): Promise<mysql.Connection> {
+  if (params.tls.mode !== 'cloudsql') return open(buildConnectionOptions(params));
+  try {
+    return await openByName(params, params.tls);
+  } catch (error) {
+    if (!certificateProblem(error)) throw error;
+    // the instance's CA may have been rotated: ask again, and retry once only if the answer changed. When asking
+    // fails, the refused certificate is what gets reported.
+    const fresh = await params.tls.refresh().catch(() => undefined);
+    if (!fresh) throw error;
+    return openByName({ ...params, tls: fresh }, fresh);
+  }
 }
 
 export function query(conn: mysql.Connection, sql: string): Promise<{ rows: unknown[]; fields: mysql.FieldPacket[] }> {

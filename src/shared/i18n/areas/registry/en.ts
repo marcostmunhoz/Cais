@@ -68,7 +68,13 @@ export const en: Shape<typeof ptBR> = {
     tlsKeyHint:
       'Without TLS, queries and results travel in clear text. The value comes from SHOW STATUS LIKE \'Caching_sha2_password_rsa_public_key\', read over a trusted path, or from the server’s public_key.pem.',
     tlsReview: 'This environment was saved before Cais verified TLS. Check the setting and save.',
-    tlsCloudSql: (p) => `Automatic certificate of ${p.project}/${p.instance}. Paste a CA to use it instead.`,
+    tlsAutomatic: 'Automatic',
+    tlsPasted: 'Pasted CA',
+    tlsAutomaticHint:
+      'Cais asks the Cloud SQL Admin API for the instance’s server CA, with the credential’s account, and keeps it. The connection still goes to the host and port above.',
+    sqlProjectHint: 'The id of the project that holds the instance, not its display name.',
+    sqlInstance: 'Instance name',
+    sqlInstanceHint: 'The instance ID in the Cloud SQL console: the last part of project:region:instance.',
     gcpProjectPlaceholder: 'my-project-123',
     project: 'Project',
     newProject: 'New project…',

@@ -213,6 +213,7 @@ export const en: Shape<typeof ptBR> = {
     user: '<user>',
     project: '<project>',
     account: '<account>',
+    instance: '<instance>',
   },
 
   nonTransactional: {

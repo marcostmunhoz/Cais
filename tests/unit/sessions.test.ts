@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDialect } from '@shared/dialects/registry';
 import type { Environment } from '@shared/model';
 import type { SessionState, StatementResult } from '@shared/results';
-import type { ConnectParams, DbSession, DbSessionError, Driver } from '@main/drivers/types';
+import type { ConnectParams, DbSession, DbSessionError, Driver, MysqlConnectParams } from '@main/drivers/types';
 import { DriverError } from '@main/drivers/types';
 import { SessionManager, type PersonTrailLine, type SessionDeps } from '@main/sessions';
 import { FakeClock } from '../support/agent-fakes';
@@ -114,6 +114,29 @@ beforeEach(() => {
 
 const run = (tab: string, sql: string, extra: Record<string, unknown> = {}) =>
   manager.run(tab, { sql, scope: 'all', cursor: 0, maxRows: 1000, ...extra });
+
+describe('SessionManager: side connections', () => {
+  it('gives MySQL a way to resolve fresh parameters, so cancelling after an IAM token expired still logs in', async () => {
+    let token = 0;
+    let opened: ConnectParams | undefined;
+    const manager = makeManager({
+      resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', password: `token-${++token}`, tls: { mode: 'verify', checkName: true } }),
+      getDriver: () => ({
+        engine: 'mysql',
+        open: async (p) => {
+          opened = p;
+          return new FakeSession();
+        },
+        introspect: async () => ({ databases: [] }),
+        test: async () => ({ serverVersion: 'x' }),
+      }),
+    });
+    await manager.open('t1', 'dev');
+    const params = opened as MysqlConnectParams;
+    expect(params.password).toBe('token-1');
+    expect(await params.refresh!()).toMatchObject({ password: 'token-2' });
+  });
+});
 
 describe('SessionManager: modes', () => {
   it('opens production in read-only and the others in autocommit', async () => {

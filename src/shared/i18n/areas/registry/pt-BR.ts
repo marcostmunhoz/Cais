@@ -68,8 +68,13 @@ export const ptBR = {
     tlsKeyHint:
       'Sem TLS, consultas e resultados trafegam em texto claro. O valor sai de SHOW STATUS LIKE \'Caching_sha2_password_rsa_public_key\', lido por um caminho confiável, ou do public_key.pem do servidor.',
     tlsReview: 'Este ambiente foi salvo antes de o Cais verificar o TLS. Confira a configuração e salve.',
-    tlsCloudSql: (p: { project: string; instance: string }) =>
-      `Certificado automático de ${p.project}/${p.instance}. Cole uma CA para usar no lugar dele.`,
+    tlsAutomatic: 'Automático',
+    tlsPasted: 'CA colada',
+    tlsAutomaticHint:
+      'O Cais pede a CA do servidor da instância à Admin API do Cloud SQL, com a conta da credencial, e a guarda. A conexão continua indo para o host e a porta acima.',
+    sqlProjectHint: 'O id do projeto onde a instância está, não o nome de exibição.',
+    sqlInstance: 'Nome da instância',
+    sqlInstanceHint: 'O ID da instância no console do Cloud SQL: a última parte de projeto:região:instância.',
     gcpProjectPlaceholder: 'meu-projeto-123',
     project: 'Projeto',
     newProject: 'Novo projeto…',

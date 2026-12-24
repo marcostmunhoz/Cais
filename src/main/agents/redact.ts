@@ -1,26 +1,40 @@
 import { AGENT_LOCALE, messagesFor, type Locale } from '@shared/i18n';
+import type { MysqlTls } from '@shared/model';
 
 /** Where an environment connects to: a MySQL server, or a Google Cloud project. */
-export type RedactTarget = { host: string; port: number } | { gcpProject: string };
+export type RedactTarget = { host: string; port: number; tls?: MysqlTls } | { gcpProject: string };
 
 /**
  * Error text that goes to an agent must not carry the server address or the database login:
  * "No response from 10.0.0.5:3306", "Access denied for user 'app'@'10.0.0.9'", ...
  * BigQuery: the project id and the e-mail of any account (the person's or a service account).
+ * Cloud SQL automatic certificate: also the project, the instance, its `sql.goog` names and e-mails.
  * The placeholders are in AGENT_LOCALE (English) unless the text is for the person (`locale`).
  */
 export function redactForAgent(text: string, target: RedactTarget, locale: Locale = AGENT_LOCALE): string {
-  const { server, user, project, account } = messagesFor(locale).agentsUi.redact;
+  const { server, user, project, account, instance } = messagesFor(locale).agentsUi.redact;
   let out = text;
+  const emails = (value: string): string => value.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, () => account);
+  // whole words only: an instance called "db" must not take letters out of other words
+  const word = (value: string, name: string, placeholder: string): string =>
+    value.replace(new RegExp(`(?<![A-Za-z0-9_-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_-])`, 'g'), () => placeholder);
   if ('gcpProject' in target) {
     // e-mails first: a service account's domain carries the project id (`sa@my-project.iam.gserviceaccount.com`)
-    out = out.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, () => account);
+    out = emails(out);
     const id = target.gcpProject.trim();
     if (id) out = out.split(id).join(project);
     // the project's name inside a domain-scoped id too ("example.com:my-project")
     const bare = id.includes(':') ? id.slice(id.indexOf(':') + 1) : '';
     if (bare) out = out.split(bare).join(project);
     return out;
+  }
+  if (target.tls?.mode === 'cloudsql') {
+    out = emails(out);
+    out = out.replace(/\b[A-Za-z0-9._-]+\.sql(?:-psa|-psc)?\.goog\b\.?/g, () => server);
+    out = word(out, target.tls.project, project);
+    const bare = target.tls.project.slice(target.tls.project.indexOf(':') + 1);
+    out = word(out, bare, project);
+    out = word(out, target.tls.instance, instance);
   }
   const host = target.host.trim();
   if (host) {

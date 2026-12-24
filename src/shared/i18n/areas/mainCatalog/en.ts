@@ -22,7 +22,7 @@ export const en: Shape<typeof ptBR> = {
   hostRequired: 'Enter the host.',
   tls: {
     iamOff: 'With Google IAM, TLS cannot be off.',
-    iamNeedsCa: 'With Google IAM, paste the server’s CA.',
+    iamNeedsCa: 'With Google IAM, paste the server’s CA or use the automatic certificate.',
     cloudSqlNeedsIam: 'The automatic certificate only works with a Google IAM credential.',
     cloudSqlInvalid: 'Enter the Google Cloud project and the instance name.',
     caInvalid: 'The server CA must be one or more PEM certificates, and nothing else.',

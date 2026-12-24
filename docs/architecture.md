@@ -81,6 +81,7 @@ The editor (`src/renderer/components/Editor.tsx`) combines `lang-sql` (highlight
 | `ipc.ts` | IPC handlers: main window only, input validated with zod, translated errors |
 | `sessions.ts` | `SessionManager`: one session per tab, modes, transaction, confirmations, inactivity, the user's Trail lines |
 | `scheduler.ts` | Injectable clock, used by the user's and the agents' sessions (tests use a fake clock) |
+| `auth/cloudsql-ca.ts` | `CloudSqlCaProvider`: the server CA of a Cloud SQL instance from the Admin API `connectSettings` (injectable `fetch` and address), kept in memory and in the signed `cloudsql-ca.json`, one shared fetch per instance and account. `connectParamsFor` puts the CA, the names to check and a `refresh()` in the MySQL parameters, and `connect()` (`drivers/mysql/connection.ts`) uses them: names in order, one refetch and retry when a certificate does not verify |
 | `auth/credentials.ts`, `auth/gcloud.ts` | Credential resolution and `GcloudTokenProvider` (with injectable `spawn`; only `auth list`, `sql generate-login-token` and `auth print-access-token`) |
 | `drivers/` | Contract (`ConnectParams` per engine, `DbSession`, `Driver`) and the drivers. `drivers/mysql`: connection, session, introspection, values, errors. `drivers/bigquery`: REST client (`client.ts`, injectable `fetch` and address; in the app, `net.fetch`), session with no state on the server (`session.ts`), values, errors, introspection through `datasets.list`, `tables.list` and `tables.get` (see [BigQuery driver](#bigquery-driver)). `registry.ts` hands out the engine's driver, and `configureDrivers` sets up the BigQuery transport at startup |
 | `store/` | `CatalogStore`, `ScriptStore`, `SettingsStore`, `TabsStore`, `Seal`, `Vault` and the atomic write |
@@ -100,6 +101,7 @@ Everything lives in `app.getPath('userData')` (on macOS, `~/Library/Application 
 |---|---|
 | `catalog.json` | Projects, environments and credentials (without passwords) |
 | `secrets.json` | `{ [credentialId]: base64(password encrypted by safeStorage) }` |
+| `cloudsql-ca.json` | Fetched Cloud SQL server CAs, per project and instance, each entry signed with the seal key (not written without a vault) |
 | `seal.json` | Signing key (encrypted by the vault), the signatures of the environments and of the agent switch, and the list of environments awaiting verification |
 | `settings.json` | `{ version: 1, agentAccess: boolean, estimateAsYouType?: boolean }`, both off by default; only `agentAccess` goes into the seal |
 | `scripts.json` | Scripts saved per project |

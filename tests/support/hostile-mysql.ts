@@ -11,7 +11,7 @@ import tls from 'node:tls';
 
 export const testPem = (name: string): string => readFileSync(join(__dirname, 'tls', name), 'utf8');
 
-export type Certificate = 'ip-127' | 'ip-other' | 'dns-localhost';
+export type Certificate = 'ip-127' | 'ip-other' | 'dns-localhost' | 'rotated';
 
 /** What the server sends after the client's login packet, one item per turn; after each it waits for an answer. */
 export type Step =

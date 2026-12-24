@@ -21,7 +21,7 @@ export const ptBR = {
   hostRequired: 'Informe o host.',
   tls: {
     iamOff: 'Com Google IAM o TLS não pode ficar desligado.',
-    iamNeedsCa: 'Com Google IAM, cole a CA do servidor.',
+    iamNeedsCa: 'Com Google IAM, cole a CA do servidor ou use o certificado automático.',
     cloudSqlNeedsIam: 'O certificado automático só funciona com uma credencial Google IAM.',
     cloudSqlInvalid: 'Informe o projeto do Google Cloud e o nome da instância.',
     caInvalid: 'A CA do servidor deve ser um ou mais certificados PEM, e nada além disso.',

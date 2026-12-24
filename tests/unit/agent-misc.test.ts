@@ -540,3 +540,14 @@ describe('AgentSessions: limits, pool, database and schema cache', () => {
     expect(session.closed).toBe(true);
   });
 });
+
+describe('redactForAgent, Cloud SQL with the automatic certificate', () => {
+  const target = { host: '10.1.2.3', port: 3306, tls: { mode: 'cloudsql' as const, project: 'example.com:my-project', instance: 'db' } };
+  it('also hides the project, the instance, its names and e-mails', () => {
+    const out = redactForAgent(
+      'db: ana@example.com on example.com:my-project (my-project) at abc.def.us-central1.sql.goog. and 10.1.2.3:3306; adb, db_name',
+      target,
+    );
+    expect(out).toBe('<instance>: <account> on <project> (<project>) at <server> and <server>; adb, db_name');
+  });
+});

@@ -1,6 +1,6 @@
 import { m, ref, render, type MessageRef } from '@shared/i18n';
 import type { DbSessionError, MysqlConnectParams } from '../types';
-import { AuthRefused } from './connection';
+import { AuthRefused, certificateProblem } from './connection';
 
 export interface ErrorContext {
   iam: boolean;
@@ -9,6 +9,8 @@ export interface ErrorContext {
   cancelled: boolean;
   /** The connection has no TLS. */
   plain?: boolean;
+  /** The CA came from Google Cloud: advice about the pasted CA or the host name does not apply. */
+  cloudSql?: boolean;
 }
 
 export function errorContext(params: MysqlConnectParams, cancelled = false): ErrorContext {
@@ -18,6 +20,7 @@ export function errorContext(params: MysqlConnectParams, cancelled = false): Err
     port: params.port,
     cancelled,
     plain: params.tls.mode === 'off',
+    cloudSql: params.tls.mode === 'cloudsql',
   };
 }
 
@@ -40,19 +43,14 @@ interface RawError {
   sqlMessage?: string;
   message?: string;
   fatal?: boolean;
-  syscall?: string;
-  library?: string;
-  /** Node's certificate name mismatch carries both. */
-  reason?: string;
-  cert?: unknown;
 }
 
 /** Which of the TLS failures mysql2 reports under one code (it replaces Node's own). */
-function tlsFailure(raw: RawError): MessageRef {
-  if (raw.reason && raw.cert) return ref('mainMisc.driver.certificateName');
-  // a socket or protocol error says nothing about the certificate
-  if (raw.syscall || raw.library || /socket disconnected/i.test(raw.message ?? '')) return ref('mainMisc.driver.tlsFailed');
-  return ref('mainMisc.driver.certificateInvalid');
+function tlsFailure(error: unknown, cloudSql: boolean): MessageRef {
+  const problem = certificateProblem(error);
+  if (problem === 'name') return ref(cloudSql ? 'mainMisc.driver.cloudSqlName' : 'mainMisc.driver.certificateName');
+  if (problem === 'invalid') return ref(cloudSql ? 'mainMisc.driver.cloudSqlCertificate' : 'mainMisc.driver.certificateInvalid');
+  return ref('mainMisc.driver.tlsFailed');
 }
 
 /**
@@ -84,7 +82,7 @@ export function mapMysqlError(error: unknown, ctx: ErrorContext): DbSessionError
   // connection security and login method: never the generic "connection lost", and never advice to turn TLS off
   if (raw.code === 'HANDSHAKE_NO_SSL_SUPPORT') return friendly(ref('mainMisc.driver.noTls'));
   if (raw.code === 'HANDSHAKE_INSECURE_DATA') return friendly(ref('mainMisc.driver.tlsInjected'));
-  if (raw.code === 'HANDSHAKE_SSL_ERROR') return friendly(tlsFailure(raw));
+  if (raw.code === 'HANDSHAKE_SSL_ERROR') return friendly(tlsFailure(error, ctx.cloudSql === true));
   if (raw.errno === 3159) return friendly(ref('mainMisc.driver.tlsRequired'));
   if (error instanceof AuthRefused || (raw.code && LOGIN_METHOD_CODES.has(raw.code))) {
     return friendly(ctx.plain ? ref('mainMisc.driver.plainLoginOnly') : ref('mainMisc.driver.loginMethod'));
