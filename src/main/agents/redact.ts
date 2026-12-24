@@ -1,8 +1,18 @@
+import { isIPv6 } from 'node:net';
 import { AGENT_LOCALE, messagesFor, type Locale } from '@shared/i18n';
 import type { MysqlTls } from '@shared/model';
 
 /** Where an environment connects to: a MySQL server, or a Google Cloud project. */
 export type RedactTarget = { host: string; port: number; tls?: MysqlTls } | { gcpProject: string };
+
+/** A run that may be an IPv6 address (with [brackets], a %zone, an IPv4 tail or :port): `isIPv6` decides. */
+const IPV6_RUN = /(?<![\w:.])(\[)?((?:[0-9A-Fa-f]{0,4}:){2,8}(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9A-Fa-f]{0,5}))(?:%[\w.-]+)?(\])?(:\d{1,5})?(?![\w:])/g;
+const EUI64 = /^(?:[0-9A-Fa-f]{2}:){7}[0-9A-Fa-f]{2}$/;
+/** With a digit (so `a::dec` in a statement is not one) and not an 8-byte MAC. Times and MAC addresses have no `::` and fewer groups. */
+const isAddress = (s: string): boolean => isIPv6(s) && /\d/.test(s) && !EUI64.test(s);
+const redactIpv6 = (text: string, server: string): string =>
+  text.replace(IPV6_RUN, (all: string, _open: string | undefined, run: string) =>
+    isAddress(run) || isAddress(run.replace(/:\d{1,5}$/, '')) ? server : all);
 
 /**
  * Error text that goes to an agent must not carry the server address or the database login:
@@ -42,6 +52,7 @@ export function redactForAgent(text: string, target: RedactTarget, locale: Local
     out = out.split(host).join(server);
   }
   out = out.replace(/'[^']*'@'[^']*'/g, () => `'${user}'@'${server}'`);
+  out = redactIpv6(out, server);
   out = out.replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, () => server);
   return out;
 }

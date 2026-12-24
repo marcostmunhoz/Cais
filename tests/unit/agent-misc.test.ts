@@ -44,6 +44,46 @@ describe('redactForAgent', () => {
     expect(redactForAgent('connect ECONNREFUSED 10.1.2.3:3306', t)).toBe('connect ECONNREFUSED <server>');
     expect(redactForAgent('Table x does not exist', t)).toBe('Table x does not exist');
   });
+
+  const target = { host: 'db.internal', port: 3306 };
+
+  it.each([
+    ['connect ECONNREFUSED ::1:3306', 'connect ECONNREFUSED <server>'],
+    ['connect ETIMEDOUT 2001:db8::5:3306', 'connect ETIMEDOUT <server>'],
+    ['connect EHOSTUNREACH 2001:db8:0:0:0:0:0:1:3306 - Local (:::0)', 'connect EHOSTUNREACH <server> - Local (:::0)'],
+    ["Host '2001:db8::5' is not allowed to connect", "Host '<server>' is not allowed to connect"],
+    ['at [2001:db8::1]:3306.', 'at <server>.'],
+    ['fe80::1%eth0 is down', '<server> is down'],
+    ['connect fe80::1%br-lan:3306 failed', 'connect <server> failed'],
+    ['::ffff:10.0.0.5 refused', '<server> refused'],
+    ['2001:DB8:AC10:FE01:1:2:3:4', '<server>'],
+    ['from fd12:3456:789a::1, then', 'from <server>, then'],
+    ['(::1)', '(<server>)'],
+    ['10.1.2.3:3306', '<server>'],
+    ['to 2001:db8::5.', 'to <server>.'],
+    ['1::', '<server>'],
+    ["'app'@'2001:db8::1'", "'<user>'@'<server>'"],
+  ])('hides the IPv6 address in %s', (text, expected) => {
+    expect(redactForAgent(text, target)).toBe(expected);
+  });
+
+  it.each([
+    'at 12:30:45', '2026-01-02 10:20:30.123456', '838:59:59', '-01:02:03', '+00:00', 'aa:bb:cc:dd:ee:ff', '00:11:22:33:44:55',
+    '00:11:22:33:44:55:66:77', "near 'id::int'", 'x::date', 'a::dec', 'price::numeric(10,2)', 'std::string', 'dead::beef', '::', 'a:b:c',
+    'JSON path $.a:b', '3E11FA47-71CA-11E1-9E33-C80AA9429562:1-5:11-18', '3E11FA47-71CA-11E1-9E33-C80AA9429562:23', '1:2:3:4:5',
+    'line 1:2', "Incorrect time value: '10:11:12:13'", "Duplicate entry '1:2:3' for key", 'db.t:col:x', 'sha:abcd:1234',
+    '2026-01-02T10:20:30Z', "Duplicate entry '2026-01-01 00:00:00' for key 'k'", '@a:=1', '1::int', "'2024'::date", 'c1::char',
+  ])('leaves %s as it is', (text) => {
+    expect(redactForAgent(text, target)).toBe(text);
+  });
+
+  it('does not backtrack on long runs of colons', () => {
+    for (const text of [':'.repeat(2e5), 'a:'.repeat(1e5), `${'1:'.repeat(1e5)}x`, '1'.repeat(2e5), `::1%${'a-'.repeat(1e5)}`]) {
+      const start = performance.now();
+      redactForAgent(text, target);
+      expect(performance.now() - start).toBeLessThan(500);
+    }
+  });
 });
 
 describe('installCli', () => {
