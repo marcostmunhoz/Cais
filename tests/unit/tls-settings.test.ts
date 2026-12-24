@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectionTargetKey, sameTarget, type ConnectionTarget } from '@shared/engines';
 import type { Credential, Environment, EnvironmentInput, MysqlEnvironment, MysqlTls } from '@shared/model';
 import { connectParamsFor, type CredentialSources } from '@main/auth/credentials';
@@ -53,11 +53,11 @@ describe('stored setting', () => {
     await store.saveEnvironment(input(password, undefined, 'hml'));
     await store.saveEnvironment(input(password, { mode: 'verify', checkName: true }, 'done'));
     const next = await open();
-    const { notices, blockedEnvironments } = await next.snapshot();
+    const { tlsReview, notices, blockedEnvironments } = await next.snapshot();
     expect(blockedEnvironments).toEqual([]);
-    expect(notices).toHaveLength(1);
-    expect(notices[0]).toContain('api · dev, api · hml.');
-    expect(notices[0]).not.toContain('done');
+    expect(notices).toEqual([]);
+    expect(tlsReview).toContain('api · dev, api · hml.');
+    expect(tlsReview).not.toContain('done');
   });
 
   it.each([
@@ -203,6 +203,50 @@ describe('connection target', () => {
     expect(connectionTargetKey({ ...base, tls: { mode: 'verify', ca: `${ca.replace(/\n/g, '\r\n')}\n`, checkName: true }, sqlModeOff: [] })).toBe(
       connectionTargetKey(base),
     );
+  });
+});
+
+describe('the list of environments to review', () => {
+  it('follows the catalog, and goes away with the last one', async () => {
+    const { store, password, input } = await seeded();
+    const dev = await store.saveEnvironment(input(password));
+    const hml = await store.saveEnvironment(input(password, undefined, 'hml'));
+    await store.saveEnvironment({ ...input(password, { mode: 'verify', checkName: true }), id: dev.id });
+    expect((await store.snapshot()).tlsReview).toContain(': api · hml.');
+    await store.deleteEnvironment(hml.id);
+    expect((await store.snapshot()).tlsReview).toBeUndefined();
+  });
+});
+
+describe('what the form is told', () => {
+  const automatic = (project: string, instance: string): MysqlTls => ({ mode: 'cloudsql', project, instance });
+
+  it.each([
+    ['', '', 'Informe o projeto do Google Cloud e o nome da instância.'],
+    ['my-project', '', 'Informe o projeto do Google Cloud e o nome da instância.'],
+    ['my-project', 'my-project:region-1:orders', 'Use só o nome da instância, sem o projeto e a região'],
+    ['My Project', 'orders', 'O projeto do Google Cloud não é um id válido'],
+  ])('project "%s" and instance "%s"', async (project, instance, message) => {
+    const { store, iam, input } = await seeded();
+    await expect(store.saveEnvironment(input(iam, automatic(project, instance)))).rejects.toThrow(message);
+  });
+
+  it('through IPC, a PEM over the limit and a full connection name get their own messages', async () => {
+    vi.resetModules();
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<{ ok: boolean; value?: { ok: boolean; error?: string }; error?: { message: string } }>>();
+    vi.doMock('electron', () => ({
+      ipcMain: { handle: (channel: string, fn: (event: unknown, ...args: unknown[]) => Promise<never>) => handlers.set(channel, fn) },
+    }));
+    const { registerIpc } = await import('@main/ipc');
+    const { CHANNELS } = await import('@shared/ipc');
+    const { store, password, iam, input } = await seeded();
+    registerIpc({ store, isMainWindow: () => true } as never);
+    const call = (channel: string, value: unknown) => handlers.get(channel)!({ sender: {} }, value);
+    const huge: MysqlTls = { mode: 'verify', ca: 'x'.repeat(70_000), checkName: true };
+    expect((await call(CHANNELS.catalogSaveEnvironment, input(password, huge))).error?.message).toBe('O texto PEM passa de 64 KB.');
+    expect((await call(CHANNELS.connectionTest, input(password, huge))).value?.error).toBe('O texto PEM passa de 64 KB.');
+    const full = `${'p'.repeat(30)}:region-name-1:${'i'.repeat(90)}`;
+    expect((await call(CHANNELS.catalogSaveEnvironment, input(iam, automatic('my-project', full)))).error?.message).toContain('Use só o nome da instância');
   });
 });
 

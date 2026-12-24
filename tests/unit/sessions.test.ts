@@ -441,6 +441,17 @@ describe('SessionManager: environment edits', () => {
     expect(sessions).toHaveLength(2);
   });
 
+  it('forgets the error of a tab that failed: saving may be what fixes it', async () => {
+    openError = new Error('certificate refused');
+    await expect(manager.open('t', 'dev')).rejects.toThrow('certificate refused');
+    expect(manager.state('t').status).toBe('error');
+    await manager.environmentChanged('dev');
+    expect(manager.state('t').status).toBe('disconnected');
+    expect(manager.state('t').error).toBeUndefined();
+    expect(events.at(-1)).toMatchObject({ status: 'disconnected' });
+    expect((await manager.open('t', 'dev')).status).toBe('idle');
+  });
+
   it('keeps a session with an open transaction, warns, and recycles it when the transaction ends', async () => {
     await manager.open('t', 'dev');
     await manager.setMode('t', 'transaction');

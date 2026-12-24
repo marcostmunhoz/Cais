@@ -93,15 +93,14 @@ export class CatalogStore {
     this.notices = [catalog.notice, secrets.notice].filter((n): n is string => !!n);
     this.loaded = true;
     await this.checkIntegrity();
-    this.noticeTlsReview();
   }
 
-  /** One notice listing every MySQL environment saved before the TLS setting existed. */
-  private noticeTlsReview(): void {
+  /** One notice listing every MySQL environment saved before the TLS setting existed, while there is one. */
+  private tlsReview(): string | undefined {
     const unset = this.catalog.environments.filter((e) => e.engine === 'mysql' && !e.tls);
-    if (unset.length === 0) return;
+    if (unset.length === 0) return undefined;
     const names = unset.map((e) => `${this.getProject(e.projectId)?.name ?? '?'} · ${e.name}`).join(', ');
-    this.notices.push(m().mainCatalog.tls.review({ count: unset.length, names }));
+    return m().mainCatalog.tls.review({ count: unset.length, names });
   }
 
   /** What the seal covers for one environment: the environment itself, its credential and that credential's stored secret. */
@@ -262,6 +261,7 @@ export class CatalogStore {
   }
 
   private view(): CatalogSnapshot {
+    const tlsReview = this.tlsReview();
     const credentialsWithSecret = this.catalog.credentials
       .filter((c) => c.kind === 'password' && this.secrets[c.id] !== undefined)
       .map((c) => c.id);
@@ -272,6 +272,7 @@ export class CatalogStore {
       blockedEnvironments: [...this.blocked],
       ...(this.vaultless ? { agentLevelsLocked: true } : {}),
       notices: this.notices,
+      ...(tlsReview ? { tlsReview } : {}),
     });
   }
 

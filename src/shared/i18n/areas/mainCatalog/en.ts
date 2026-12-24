@@ -25,6 +25,8 @@ export const en: Shape<typeof ptBR> = {
     iamNeedsCa: 'With Google IAM, paste the server’s CA or use the automatic certificate.',
     cloudSqlNeedsIam: 'The automatic certificate only works with a Google IAM credential.',
     cloudSqlInvalid: 'Enter the Google Cloud project and the instance name.',
+    instanceInvalid:
+      'Use only the instance name, without project and region: lower-case letters, digits and hyphens, starting with a letter.',
     caInvalid: 'The server CA must be one or more PEM certificates, and nothing else.',
     keyInvalid: 'The server public key must be a PEM RSA key of at least 2048 bits.',
     privateKey: 'This is a private key. Paste only the certificate or the public key.',

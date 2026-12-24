@@ -45,6 +45,8 @@ export const ptBR = {
       'O certificado do servidor não é para este host. Use como host o nome que está no certificado. Se você confia nesta CA só para este servidor, pode desligar a conferência do nome.',
     certificateInvalid:
       'O certificado do servidor não pôde ser verificado. Ele pode ter sido renovado ou trocado, ou alguém pode estar interceptando a conexão. Confira a CA do servidor no ambiente com uma fonte confiável.',
+    certificateNotPublic:
+      'O certificado do servidor não pôde ser verificado pelas autoridades públicas. Se o servidor usa uma CA própria, obtenha-a de uma fonte confiável e adicione no Cadastro, no TLS do ambiente. Não ignore: alguém pode estar interceptando a conexão.',
     cloudSqlName:
       'O certificado do servidor não é desta instância do Cloud SQL. Confira o host, o projeto e o nome da instância no ambiente.',
     cloudSqlCertificate:

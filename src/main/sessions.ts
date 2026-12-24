@@ -345,7 +345,16 @@ export class SessionManager {
         entry.stale = true;
         continue;
       }
-      if (!entry.session) continue;
+      if (!entry.session) {
+        // the error was about the old settings: the next open says what holds now (a lost transaction stays told)
+        if (entry.state.status === 'error') {
+          entry.state.status = 'disconnected';
+          delete entry.state.error;
+          delete entry.state.disconnectReason;
+          this.publish(entry);
+        }
+        continue;
+      }
       if (entry.state.transaction.open || entry.state.status === 'running') {
         entry.stale = true;
         entry.state.notice = m().mainSessions.environmentChanged;

@@ -54,8 +54,12 @@ export function validatedTls(input: MysqlTls, credential: Credential): MysqlTls 
     if (!tls.checkName && tls.ca === undefined) throw refused(t.nameCheckNeedsCa);
   } else if (tls.mode === 'off') {
     if (!isServerPublicKey(tls.serverPublicKey)) throw refused(t.keyInvalid);
-  } else if (!isGcpProjectId(tls.project) || !isCloudSqlInstanceName(tls.instance)) {
+  } else if (!tls.project || !tls.instance) {
     throw refused(t.cloudSqlInvalid);
+  } else if (!isGcpProjectId(tls.project)) {
+    throw refused(m().mainCatalog.gcpProjectInvalid);
+  } else if (!isCloudSqlInstanceName(tls.instance)) {
+    throw refused(t.instanceInvalid);
   }
   return tls;
 }

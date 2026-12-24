@@ -20,7 +20,7 @@ import { SessionManager } from './sessions';
 import { changedForAgents, type CatalogStore } from './store/catalog';
 import type { ScriptStore } from './store/scripts';
 import type { SettingsStore } from './store/settings';
-import { MAX_PEM_BYTES, validatedTls } from './store/tls';
+import { validatedTls } from './store/tls';
 import type { TabsStore } from './store/tabs';
 import type { Trail } from './trail';
 import type { ReleaseChecker } from './updates';
@@ -70,11 +70,12 @@ const environmentBase = {
   production: z.boolean(),
   agentLevel: z.enum(['approve-all', 'free-reads', 'free-reads-writes']).optional(),
 };
-const pem = z.string().max(MAX_PEM_BYTES);
+// well over the catalog's limit (MAX_PEM_BYTES), so that one refuses with its own message
+const pem = z.string().max(1_000_000);
 const mysqlTls = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('verify'), ca: pem.optional(), checkName: z.boolean() }),
-  // empty names are refused with their own message by the catalog
-  z.object({ mode: z.literal('cloudsql'), project: z.string().max(100), instance: z.string().max(100) }),
+  // empty and malformed names are refused with their own message by the catalog
+  z.object({ mode: z.literal('cloudsql'), project: z.string().max(1000), instance: z.string().max(1000) }),
   z.object({ mode: z.literal('off'), serverPublicKey: pem }),
 ]);
 const environmentInput = z.discriminatedUnion('engine', [

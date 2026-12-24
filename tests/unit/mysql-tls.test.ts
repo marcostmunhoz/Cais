@@ -115,9 +115,13 @@ describe('verified TLS', () => {
     expect(s.packets[0]!.data).toHaveLength(32);
   });
 
-  it('without a pasted CA a private one is not trusted', async () => {
+  it('without a pasted CA a private one is not trusted, and the message says to add it, never to turn TLS off', async () => {
     const { message, server: s } = await attempt({ cert: 'ip-127' }, { tls: { mode: 'verify', checkName: true } });
     expect(message).toContain('não pôde ser verificado');
+    expect(message).toContain('adicione');
+    expect(message).toContain('interceptando');
+    expect(message).not.toContain('CA do servidor do ambiente');
+    expect(message).not.toMatch(/deslig/i);
     expect(s.packets).toHaveLength(1);
   });
 

@@ -430,6 +430,11 @@ export async function loadDatasetColumns(environmentId: string, database: string
   }
 }
 
+/** The environment was saved: an error read from it may be fixed, so a failed tree is read again. */
+export function retrySchema(environmentId: string): void {
+  if (getState().schemas[environmentId]?.status === 'error') void loadSchema(environmentId, true);
+}
+
 // --- tabs --------------------------------------------------------------------
 
 export function openTab(

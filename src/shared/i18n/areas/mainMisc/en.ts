@@ -42,6 +42,8 @@ export const en: Shape<typeof ptBR> = {
       'The server’s certificate is not for this host. Use the name in the certificate as the host. If you trust this CA only for this server, you can turn off the host name check.',
     certificateInvalid:
       'The server’s certificate could not be verified. It may have been renewed or replaced, or someone may be intercepting the connection. Check the environment’s server CA against a trusted source.',
+    certificateNotPublic:
+      'The server’s certificate could not be verified against the public authorities. If the server has its own CA, get it from a trusted source and add it in the Registry, under the environment’s TLS. Do not ignore this: someone may be intercepting the connection.',
     cloudSqlName:
       'The server’s certificate is not for this Cloud SQL instance. Check the host, the project and the instance name in the environment.',
     cloudSqlCertificate:

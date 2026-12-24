@@ -19,7 +19,7 @@ import { AUTO_COMMIT_MAX_ROWS } from '@shared/agents';
 import type { GcloudAccount } from '@shared/ipc';
 import { MAX_CATALOG_NAME, sameName } from '@shared/names';
 import { duplicateName } from '@shared/scripts';
-import { reloadCatalog, renameProject } from '../lib/actions';
+import { reloadCatalog, renameProject, retrySchema } from '../lib/actions';
 import { m } from '../lib/i18n';
 import { setState, useStore } from '../lib/store';
 import { Modal } from './ui';
@@ -453,6 +453,7 @@ function EnvironmentForm({
         agentLevel: shownLevel,
       });
       await reloadCatalog();
+      retrySchema(env.id);
       setProjectId(pid);
       onSaved(env);
     } catch (e) {

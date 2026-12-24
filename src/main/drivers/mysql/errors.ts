@@ -12,6 +12,8 @@ export interface ErrorContext {
   plain?: boolean;
   /** The CA came from Google Cloud: advice about the pasted CA or the host name does not apply. */
   cloudSql?: boolean;
+  /** Checked against the public authorities only: no CA was registered. */
+  noCa?: boolean;
 }
 
 export function errorContext(params: MysqlConnectParams, cancelled = false): ErrorContext {
@@ -22,6 +24,7 @@ export function errorContext(params: MysqlConnectParams, cancelled = false): Err
     cancelled,
     plain: params.tls.mode === 'off',
     cloudSql: params.tls.mode === 'cloudsql',
+    noCa: params.tls.mode === 'verify' && !params.tls.ca,
   };
 }
 
@@ -53,10 +56,14 @@ interface RawError {
 }
 
 /** Which of the TLS failures mysql2 reports under one code (it replaces Node's own). */
-function tlsFailure(error: unknown, cloudSql: boolean): MessageRef {
+function tlsFailure(error: unknown, ctx: ErrorContext): MessageRef {
+  const cloudSql = ctx.cloudSql === true;
   const problem = certificateProblem(error);
   if (problem === 'name') return ref(cloudSql ? 'mainMisc.driver.cloudSqlName' : 'mainMisc.driver.certificateName');
-  if (problem === 'invalid') return ref(cloudSql ? 'mainMisc.driver.cloudSqlCertificate' : 'mainMisc.driver.certificateInvalid');
+  if (problem === 'invalid') {
+    if (cloudSql) return ref('mainMisc.driver.cloudSqlCertificate');
+    return ref(ctx.noCa ? 'mainMisc.driver.certificateNotPublic' : 'mainMisc.driver.certificateInvalid');
+  }
   return ref('mainMisc.driver.tlsFailed');
 }
 
@@ -93,7 +100,7 @@ export function mapMysqlError(error: unknown, ctx: ErrorContext): DbSessionError
   // connection security and login method: never the generic "connection lost", and never advice to turn TLS off
   if (raw.code === 'HANDSHAKE_NO_SSL_SUPPORT') return friendly(ref('mainMisc.driver.noTls'));
   if (raw.code === 'HANDSHAKE_INSECURE_DATA') return friendly(ref('mainMisc.driver.tlsInjected'));
-  if (raw.code === 'HANDSHAKE_SSL_ERROR') return friendly(tlsFailure(error, ctx.cloudSql === true));
+  if (raw.code === 'HANDSHAKE_SSL_ERROR') return friendly(tlsFailure(error, ctx));
   if (raw.errno === 3159) return friendly(ref('mainMisc.driver.tlsRequired'));
   if (error instanceof AuthRefused || (raw.code && LOGIN_METHOD_CODES.has(raw.code))) {
     return friendly(ctx.plain ? ref('mainMisc.driver.plainLoginOnly') : ref('mainMisc.driver.loginMethod'));

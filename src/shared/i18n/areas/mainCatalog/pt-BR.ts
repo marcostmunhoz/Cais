@@ -24,6 +24,8 @@ export const ptBR = {
     iamNeedsCa: 'Com Google IAM, cole a CA do servidor ou use o certificado automático.',
     cloudSqlNeedsIam: 'O certificado automático só funciona com uma credencial Google IAM.',
     cloudSqlInvalid: 'Informe o projeto do Google Cloud e o nome da instância.',
+    instanceInvalid:
+      'Use só o nome da instância, sem o projeto e a região: letras minúsculas, dígitos e hífens, começando por letra.',
     caInvalid: 'A CA do servidor deve ser um ou mais certificados PEM, e nada além disso.',
     keyInvalid: 'A chave pública do servidor deve ser uma chave RSA em PEM de pelo menos 2048 bits.',
     privateKey: 'Isto é uma chave privada. Cole só o certificado ou a chave pública.',

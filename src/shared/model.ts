@@ -127,6 +127,8 @@ export interface CatalogSnapshot extends Catalog {
   agentLevelsLocked?: boolean;
   /** Files that were unreadable at startup and set aside (messages in the app locale). */
   notices: string[];
+  /** The environments still to be given a TLS setting, as a message (app locale); absent when there is none. */
+  tlsReview?: string;
 }
 
 /** Persisted state of one editor tab. Text and environment only; sessions never reconnect by themselves. */
