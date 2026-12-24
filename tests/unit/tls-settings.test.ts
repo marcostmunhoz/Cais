@@ -1,6 +1,6 @@
 /** The TLS setting of an environment: storage, rules with the credential, and what it changes for agents. */
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -66,6 +66,8 @@ describe('stored setting', () => {
     ['no name check without a CA', { mode: 'verify', checkName: false }],
     ['an empty CA', { mode: 'verify', ca: '', checkName: false }],
     ['not an object', 'off'],
+    ['a CA that is not a certificate', { mode: 'verify', ca: 'garbage', checkName: true }],
+    ['off with a key that is not one', { mode: 'off', serverPublicKey: 'garbage' }],
   ])('%s written by hand counts as absent: nothing set aside, never off', async (_name, value) => {
     const { store, password, input } = await seeded();
     await store.saveEnvironment(input(password, { mode: 'verify', ca, checkName: true }));
@@ -201,5 +203,27 @@ describe('connection target', () => {
     expect(connectionTargetKey({ ...base, tls: { mode: 'verify', ca: `${ca.replace(/\n/g, '\r\n')}\n`, checkName: true }, sqlModeOff: [] })).toBe(
       connectionTargetKey(base),
     );
+  });
+});
+
+describe('a save that cannot be written', () => {
+  it('leaves what was there, in memory too', async () => {
+    const { store, password, input } = await seeded();
+    const env = await store.saveEnvironment(input(password, { mode: 'verify', ca, checkName: true }));
+    const before = await store.snapshot();
+    chmodSync(dir, 0o500);
+    try {
+      await expect(store.saveEnvironment({ ...input(password, { mode: 'verify', checkName: true }), id: env.id, host: 'other' } as EnvironmentInput)).rejects.toThrow();
+      await expect(store.saveEnvironment(input(password, undefined, 'new'))).rejects.toThrow();
+      await expect(store.deleteEnvironment(env.id)).rejects.toThrow();
+      await expect(store.saveProject({ name: 'web' })).rejects.toThrow();
+      await expect(store.renameProject(env.projectId, 'renamed')).rejects.toThrow();
+      await expect(store.saveCredential({ ...password, kind: 'password', username: 'other' }, 'new-password')).rejects.toThrow();
+      expect(await store.snapshot()).toEqual(before);
+      expect(store.getPassword(password.id)).toBe('pw');
+    } finally {
+      chmodSync(dir, 0o700);
+    }
+    expect((await open()).environments()).toEqual(before.environments);
   });
 });

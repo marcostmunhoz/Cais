@@ -29,6 +29,12 @@ export const en: Shape<typeof ptBR> = {
   driver: {
     unknownHost: (p) => `Host ${p.host} not found.`,
     noTls: 'The server, or something on the way to it, does not offer TLS.',
+    refusedBeforeTls: (p) =>
+      `The connection was refused before TLS (error ${p.code}). Its message is not shown: nothing had been verified, so anyone on the way could have written it.`,
+    tooManyConnectionsBeforeTls: (p) => `The connection was refused before TLS: too many connections (error ${p.code}).`,
+    hostBlockedBeforeTls: (p) =>
+      `The connection was refused before TLS: this machine is blocked after too many failed connections (error ${p.code}).`,
+    hostNotAllowedBeforeTls: (p) => `The connection was refused before TLS: this machine is not allowed to connect (error ${p.code}).`,
     tlsRequired: 'The server only accepts connections with TLS.',
     tlsInjected: 'Data arrived before TLS was established: something on the way to the server may be interfering.',
     tlsFailed: 'The TLS connection to the server failed.',

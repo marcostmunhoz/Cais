@@ -23,7 +23,7 @@ export function isCertificateBundle(pem: string): boolean {
 }
 
 /** One RSA public key of at least 2048 bits (createPublicKey would also take a private key, hence the text check). */
-function isServerPublicKey(pem: string): boolean {
+export function isServerPublicKey(pem: string): boolean {
   if (!PUBLIC_KEY.test(pem)) return false;
   try {
     const key = createPublicKey(pem);

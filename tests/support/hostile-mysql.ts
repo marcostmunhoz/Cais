@@ -20,14 +20,21 @@ export type Step =
   | { ok: true }
   | { error: number; message: string };
 
+export interface ServerError {
+  error: number;
+  message: string;
+}
+
 export interface HostileOptions {
   /** The method the greeting advertises. */
   plugin?: string;
   /** Certificate of the TLS side; absent: the greeting does not offer TLS. */
   cert?: Certificate;
   steps?: Step[];
-  /** An OK packet in clear right behind the greeting, ahead of the TLS handshake. */
-  injectAfterGreeting?: boolean;
+  /** A packet in clear right behind the greeting, ahead of the TLS handshake: an OK, or an error. */
+  injectAfterGreeting?: boolean | ServerError;
+  /** An error in clear instead of the greeting, as a server refusing the connection sends. */
+  greetingError?: ServerError;
 }
 
 export interface Packet {
@@ -66,6 +73,12 @@ function frame(sequence: number, payload: Buffer): Buffer {
 }
 
 const okPacket = Buffer.from([0, 0, 0, 2, 0, 0, 0]);
+
+function errorPacket({ error, message }: ServerError): Buffer {
+  const head = Buffer.from([0xff, 0, 0, ...Buffer.from('#28000')]);
+  head.writeUInt16LE(error, 1);
+  return Buffer.concat([head, Buffer.from(message)]);
+}
 
 /** The fields of a HandshakeResponse41. */
 export function parseLogin(data: Buffer): Login {
@@ -133,9 +146,7 @@ export async function hostileMysql(options: HostileOptions): Promise<HostileServ
         loggedIn = true;
         send(okPacket);
       } else {
-        const head = Buffer.from([0xff, 0, 0, ...Buffer.from('#28000')]);
-        head.writeUInt16LE(step.error, 1);
-        send(Buffer.concat([head, Buffer.from(step.message)]));
+        send(errorPacket(step));
       }
     };
 
@@ -189,8 +200,10 @@ export async function hostileMysql(options: HostileOptions): Promise<HostileServ
       raw.end();
     });
     raw.on('close', () => gone());
+    if (options.greetingError) return void raw.write(frame(0, errorPacket(options.greetingError)));
     const hello = frame(0, greeting());
-    raw.write(options.injectAfterGreeting ? Buffer.concat([hello, frame(2, okPacket)]) : hello);
+    const injected = options.injectAfterGreeting;
+    raw.write(injected ? Buffer.concat([hello, frame(2, injected === true ? okPacket : errorPacket(injected))]) : hello);
   });
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

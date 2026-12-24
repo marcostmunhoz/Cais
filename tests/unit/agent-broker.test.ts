@@ -15,6 +15,49 @@ const refused = async (p: Promise<unknown>): Promise<AgentError> => {
   throw new Error('expected a refusal');
 };
 
+describe('a 15-minute grant is for the target it was given on', () => {
+  async function granted() {
+    const h = makeBroker();
+    const first = (await h.broker.query({ env: 'api/pro', sql: 'SELECT 1', reason: 'look' })) as any;
+    await h.broker.approve(first.request_id, { shareResult: true, grantReads: true });
+    expect(((await h.broker.query({ env: 'api/pro', sql: 'SELECT 1' })) as any).status).toBe('succeeded');
+    return h;
+  }
+
+  // no environmentChanged call: the catalog changed and the revocation has not run (or never will)
+  it.each([
+    ['host', { host: 'other-host' }],
+    ['port', { port: 3307 }],
+    ['TLS', { tls: { mode: 'verify', checkName: false, ca: 'pem' } }],
+    ['sql_mode flags', { sqlModeOff: ['ONLY_FULL_GROUP_BY'] }],
+    ['default database', { defaultDatabase: 'other' }],
+    ['name', { name: 'prod' }],
+  ] as const)('a new %s is not covered by it', async (_name, change) => {
+    const h = await granted();
+    Object.assign(h.envs[1]!, change);
+    expect((await refused(h.broker.query({ env: 'e-pro', sql: 'SELECT 1' }))).code).toBe('reason_required');
+  });
+});
+
+describe('a write whose environment changes while the schema loads', () => {
+  it.each([
+    ['host', { host: 'new-server' }],
+    ['TLS', { tls: { mode: 'off', serverPublicKey: 'pem' } }],
+    ['default database', { defaultDatabase: 'other' }],
+  ] as const)('a new %s ends the request without running it', async (_name, change) => {
+    const h = makeBroker();
+    h.envs[0]!.agentLevel = 'free-reads-writes';
+    h.executor.schema = async () => {
+      Object.assign(h.envs[0]!, change);
+      return h.executor.tree;
+    };
+    const error = await refused(h.broker.query({ env: 'api/dev', sql: 'UPDATE cards SET a = 1 WHERE id = 1', write: true, reason: 'fix' }));
+    expect(error.code).toBe('invalid_state');
+    expect(h.executor.writes).toHaveLength(0);
+    expect(h.executor.commits).toBe(0);
+  });
+});
+
 describe('reads outside production', () => {
   it('run at once, return the rows, and are recorded in the trail without data', async () => {
     const { broker, executor, audit } = makeBroker();

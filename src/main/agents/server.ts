@@ -192,6 +192,9 @@ export class AgentServer {
       buffer = '';
       const reply = { id: null, ok: false, protocol: AGENT_PROTOCOL, error: { code, message } };
       socket.end(JSON.stringify(reply) + '\n', () => socket.destroy());
+      // a client that does not read never lets that flush: a deadline of its own, which its writes do not put off
+      const deadline = setTimeout(() => socket.destroy(), IDLE_TIMEOUT_MS);
+      socket.once('close', () => clearTimeout(deadline));
     };
     socket.on('data', (chunk: string) => {
       if (abort.signal.aborted) return;

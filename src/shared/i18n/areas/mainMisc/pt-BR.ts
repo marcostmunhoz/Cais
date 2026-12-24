@@ -32,6 +32,12 @@ export const ptBR = {
   driver: {
     unknownHost: (p: { host: string }) => `Host ${p.host} não encontrado.`,
     noTls: 'O servidor, ou algo no caminho até ele, não oferece TLS.',
+    refusedBeforeTls: (p: { code: number }) =>
+      `A conexão foi recusada antes do TLS (erro ${p.code}). A mensagem não é mostrada: nada tinha sido verificado, então qualquer um no caminho poderia tê-la escrito.`,
+    tooManyConnectionsBeforeTls: (p: { code: number }) => `A conexão foi recusada antes do TLS: conexões demais (erro ${p.code}).`,
+    hostBlockedBeforeTls: (p: { code: number }) =>
+      `A conexão foi recusada antes do TLS: esta máquina está bloqueada após muitas conexões com falha (erro ${p.code}).`,
+    hostNotAllowedBeforeTls: (p: { code: number }) => `A conexão foi recusada antes do TLS: esta máquina não tem permissão para conectar (erro ${p.code}).`,
     tlsRequired: 'O servidor só aceita conexões com TLS.',
     tlsInjected: 'Chegaram dados antes de o TLS se estabelecer: algo no caminho até o servidor pode estar interferindo.',
     tlsFailed: 'A conexão TLS com o servidor falhou.',

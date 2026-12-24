@@ -214,10 +214,36 @@ export class CatalogStore {
   private run<T>(fn: () => Promise<T>): Promise<T> {
     const next = this.queue.then(async () => {
       await this.ensureLoaded();
-      return fn();
+      return this.orUndo(fn);
     });
     this.queue = next.catch(() => undefined);
     return next;
+  }
+
+  /**
+   * A change that cannot be written is not kept in memory either: what connects (and what agents reach) is what
+   * the person was told is saved.
+   */
+  private async orUndo<T>(fn: () => Promise<T>): Promise<T> {
+    const catalog = structuredClone(this.catalog);
+    const secrets = { ...this.secrets };
+    const blocked = [...this.blocked];
+    const pending = [...this.pending];
+    try {
+      return await fn();
+    } catch (error) {
+      const wrote = { catalog: JSON.stringify(this.catalog), secrets: JSON.stringify(this.secrets) };
+      this.catalog = catalog;
+      this.secrets = secrets;
+      this.blocked.clear();
+      for (const id of blocked) this.blocked.add(id);
+      this.pending.clear();
+      for (const id of pending) this.pending.add(id);
+      // one file may have been written before the other (or the seal) failed: put it back if the disk lets us
+      if (wrote.secrets !== JSON.stringify(secrets)) await this.persistSecrets().catch(() => undefined);
+      if (wrote.catalog !== JSON.stringify(catalog)) await this.persistCatalog().catch(() => undefined);
+      throw error;
+    }
   }
 
   private async persistCatalog(): Promise<void> {

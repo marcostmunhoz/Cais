@@ -441,7 +441,11 @@ async function bootstrap(): Promise<void> {
       get: (id) => scripts.get(id),
       save: (input, by) => scripts.save(input, by),
     },
-    executor: new AgentSessions({ getDriver, resolveConnectParams: (environment) => resolveParams(environment, 'agent') }),
+    executor: new AgentSessions({
+      getDriver,
+      resolveConnectParams: (environment) => resolveParams(environment, 'agent'),
+      getCredential: (id) => store.getCredential(id),
+    }),
     audit,
     getDialect,
     onChange: () => pushAgents(),

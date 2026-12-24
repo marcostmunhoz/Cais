@@ -344,6 +344,20 @@ describe('AgentServer: requests queued on one connection', () => {
     expect(h.executor.reads).toHaveLength(0); // what was queued did not run
   });
 
+  it('a dropped client that does not read loses its slot', async () => {
+    const h = start();
+    await h.server.start();
+    h.executor.readOutcome = { results: [{ index: 0, sql: 'SELECT 1', kind: 'read', verb: 'SELECT', durationMs: 1, columns: [{ name: 'x', type: 'text' }], rows: [['x'.repeat(4_000_000)]] }] };
+    const connections = (h.server as unknown as { connections: Set<net.Socket> }).connections;
+    const socket = await connect(h.socketPath);
+    socket.pause();
+    socket.write(read(1) + read(2));
+    await expect.poll(() => h.executor.reads.length).toBe(2);
+    socket.write(Array.from({ length: 40 }, (_, i) => read(i + 3)).join(''));
+    await expect.poll(() => connections.size, { timeout: 9000, interval: 100 }).toBe(0);
+    socket.destroy();
+  }, 15_000);
+
   it('runs nothing that was still queued when the client disconnected', async () => {
     const h = start();
     await h.server.start();

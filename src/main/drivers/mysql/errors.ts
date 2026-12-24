@@ -1,6 +1,7 @@
 import { m, ref, render, type MessageRef } from '@shared/i18n';
 import type { DbSessionError, MysqlConnectParams } from '../types';
-import { AuthRefused, certificateProblem } from './connection';
+import { capServerText } from '../../server-text';
+import { AuthRefused, certificateProblem, RefusedBeforeTls } from './connection';
 
 export interface ErrorContext {
   iam: boolean;
@@ -34,6 +35,12 @@ const LOGIN_METHOD_CODES = new Set([
   'ER_NOT_SUPPORTED_AUTH_MODE',
   'ER_PLUGIN_IS_NOT_LOADED',
 ]);
+/** What a server says before TLS when it turns a client away: a fixed text of its own, by number. */
+const BEFORE_TLS = new Map([
+  [1040, 'mainMisc.driver.tooManyConnectionsBeforeTls'],
+  [1129, 'mainMisc.driver.hostBlockedBeforeTls'],
+  [1130, 'mainMisc.driver.hostNotAllowedBeforeTls'],
+] as const);
 const LOST_CODES = new Set(['ECONNRESET', 'EPIPE', 'PROTOCOL_CONNECTION_LOST']);
 
 interface RawError {
@@ -59,7 +66,11 @@ function tlsFailure(error: unknown, cloudSql: boolean): MessageRef {
  */
 export function mapMysqlError(error: unknown, ctx: ErrorContext): DbSessionError {
   const raw = (error ?? {}) as RawError;
-  const original = String(raw.sqlMessage ?? raw.message ?? m().mainMisc.driver.unknown);
+  if (error instanceof RefusedBeforeTls) {
+    const reference = ref(BEFORE_TLS.get(error.errno as 1040) ?? 'mainMisc.driver.refusedBeforeTls', { code: error.errno });
+    return { message: render(reference), ref: reference, errno: error.errno, fatal: true };
+  }
+  const original = capServerText(String(raw.sqlMessage ?? raw.message ?? m().mainMisc.driver.unknown));
   const base: DbSessionError = {
     message: original,
     ...(raw.code ? { code: raw.code } : {}),

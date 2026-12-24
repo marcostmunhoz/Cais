@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SQL_MODE_FLAGS } from '@shared/model';
+import { isCertificateBundle, isServerPublicKey } from './tls';
 
 const id = z.string().min(1);
 
@@ -15,15 +16,16 @@ const environmentBase = {
 
 /*
  * Lenient on purpose: a value this version cannot read (hand edit, a newer version) must not set the whole catalog
- * aside, and must never turn into TLS off. It counts as absent, so that environment alone asks to be reviewed.
+ * aside, and must never turn into TLS off. It counts as absent, so that environment alone asks to be reviewed. PEM
+ * text is checked as on save, so what was saved always passes.
  */
 const storedTls = z
   .discriminatedUnion('mode', [
     z
-      .object({ mode: z.literal('verify'), ca: z.string().min(1).optional(), checkName: z.boolean() })
+      .object({ mode: z.literal('verify'), ca: z.string().refine(isCertificateBundle).optional(), checkName: z.boolean() })
       .refine((tls) => tls.checkName || tls.ca !== undefined),
     z.object({ mode: z.literal('cloudsql'), project: z.string().min(1), instance: z.string().min(1) }),
-    z.object({ mode: z.literal('off'), serverPublicKey: z.string().min(1) }),
+    z.object({ mode: z.literal('off'), serverPublicKey: z.string().refine(isServerPublicKey) }),
   ])
   .optional()
   .catch(undefined);

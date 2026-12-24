@@ -16,6 +16,16 @@ export class AuthRefused extends Error {
   }
 }
 
+/**
+ * An error sent in clear before any certificate was checked: by the server, or by anyone on the way to it. Only its
+ * number is kept.
+ */
+export class RefusedBeforeTls extends Error {
+  constructor(readonly errno: number) {
+    super('refused before TLS');
+  }
+}
+
 /** `certificateName`: the name the certificate must be for (automatic mode); the socket still goes to `params.host`. */
 export function buildConnectionOptions(params: MysqlConnectParams, certificateName?: string): mysql.ConnectionOptions {
   // mysql2 takes the TLS server name and the checked identity from `host`
@@ -118,12 +128,24 @@ export function certificateProblem(error: unknown): 'name' | 'invalid' | undefin
 function open(options: mysql.ConnectionOptions): Promise<mysql.Connection> {
   return new Promise((resolve, reject) => {
     const conn = mysql.createConnection(options);
-    conn.once('error', reject);
+    // mysql2 says when the handshake is done only to itself; nothing has arrived yet, so this is in time
+    let secured = false;
+    const upgradable = conn as unknown as { startTLS(done: (error?: Error) => void): void };
+    const startTLS = upgradable.startTLS;
+    upgradable.startTLS = (done) =>
+      startTLS.call(conn, (error) => {
+        secured = !error;
+        done(error);
+      });
+    // with TLS asked for, a server's own words count only once its certificate was accepted
+    const fail = (error: Error & { errno?: number; sqlMessage?: string }): void =>
+      reject(options.ssl && !secured && error.sqlMessage !== undefined ? new RefusedBeforeTls(error.errno ?? 0) : error);
+    conn.once('error', fail);
     conn.connect((error) => {
-      conn.removeListener('error', reject);
+      conn.removeListener('error', fail);
       if (error) {
         conn.destroy();
-        reject(error);
+        fail(error);
         return;
       }
       resolve(conn);
