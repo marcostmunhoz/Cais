@@ -9,7 +9,6 @@ export const ptBR = {
   sealRecreated:
     'A chave da proteção foi recriada (seal.json removido ou ilegível): a trilha anterior a este momento não pode mais ser verificada.',
   credentialNoPassword: (p: { name: string }) => `A credencial "${p.name}" não tem senha salva.`,
-  /** Friendly rewrites of MySQL errors (the server's own text is kept as `detail` and never translated). */
   /** Refusals before connecting: the environment's TLS setting does not allow it. */
   tls: {
     iamNeedsCa:
@@ -29,6 +28,7 @@ export const ptBR = {
     noNames:
       'A CA desta instância é compartilhada, e o Google Cloud não devolveu nenhum nome DNS para conferir o certificado. Cole a CA do servidor no ambiente.',
   },
+  /** Friendly rewrites of MySQL errors (the server's own text is kept as `detail` and never translated). */
   driver: {
     unknownHost: (p: { host: string }) => `Host ${p.host} não encontrado.`,
     noTls: 'O servidor, ou algo no caminho até ele, não oferece TLS.',

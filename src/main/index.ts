@@ -364,11 +364,11 @@ async function bootstrap(): Promise<void> {
     log,
   });
 
-  // Test hook (unpackaged app only): the BigQuery token is a fixed fake, and the REST address may be a local fake server.
-  // The e2e never runs gcloud for BigQuery either.
   // Test hook (unpackaged app only): CAIS_SQLADMIN_URL points the Cloud SQL Admin API at a local fake. The e2e never
   // reaches Google: without the hook the request fails at once.
   const sqlAdminUrl = !app.isPackaged && process.env.CAIS_SQLADMIN_URL ? process.env.CAIS_SQLADMIN_URL : undefined;
+  // Test hook (unpackaged app only): the BigQuery token is a fixed fake, and the REST address may be a local fake server.
+  // The e2e never runs gcloud for BigQuery either.
   const accessToken: NonNullable<CredentialSources['getAccessToken']> = (account, sa, opts) =>
     e2e ? Promise.resolve('cais-test-access-token') : gcloud.getAccessToken(account, sa, opts);
   const cloudSqlCas = new CloudSqlCaProvider({
