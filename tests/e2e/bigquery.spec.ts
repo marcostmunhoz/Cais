@@ -351,9 +351,13 @@ test('Estimate while typing: off by default; on, the statement under the cursor 
     await expect(mark).toHaveText('valr');
     await mark.hover();
     await expect(page.locator('.cm-tooltip-lint')).toContainText('Unrecognized name: valr');
+    const tooltip = page.locator('.cm-tooltip-hover');
     await setTheme(app, page, 'light');
+    await expect(tooltip).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await page.screenshot({ path: join(shots, 'bigquery-estimate-error-light.png') });
     await setTheme(app, page, 'dark');
+    await expect(tooltip).toHaveCSS('background-color', 'rgb(44, 44, 42)');
+    await expect(tooltip.locator('.cm-diagnostic')).toHaveCSS('color', 'rgb(236, 235, 230)');
     await page.screenshot({ path: join(shots, 'bigquery-estimate-error-dark.png') });
     await setTheme(app, page, 'light');
     // fixed: the mark goes away with the next answer

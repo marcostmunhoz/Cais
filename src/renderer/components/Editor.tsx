@@ -26,6 +26,7 @@ import { registerEditor, updateTabSql } from '../lib/actions';
 import { CODEMIRROR_DIALECTS } from '../lib/codemirrorDialects';
 import { schemaCompletion } from '../lib/completion';
 import { loadReferencedColumns, referencedDatasetsWatcher } from '../lib/datasets';
+import { systemTheme, systemThemeEffect } from '../lib/editorTheme';
 import { estimateLinter, estimateNow } from '../lib/estimateLint';
 import { m } from '../lib/i18n';
 import { useStore } from '../lib/store';
@@ -140,6 +141,7 @@ export function Editor({ tabId, environmentId, initialSql, engine, schema, datab
         autocompletion({ icons: false, defaultKeymap: true }),
         keymap.of([...closeBracketsKeymap, ...completionKeymap, ...historyKeymap, indentWithTab, ...editorKeymap]),
         compartment.current.of(sqlExtension(dialect, current.current.schema, current.current.database)),
+        systemTheme(),
         syntaxHighlighting(highlightStyle),
         activeStatementPlugin(dialect),
         // engines with a grammar of their own mark the first syntax error of each statement
@@ -201,7 +203,8 @@ export function Editor({ tabId, environmentId, initialSql, engine, schema, datab
     const next = states.current.get(tabId) ?? createState(tabId, initialSql);
     view.setState(next);
     view.dispatch({
-      effects: compartment.current.reconfigure(sqlExtension(getDialect(engine), schema, database)),
+      // the theme may have changed while this tab was parked
+      effects: [compartment.current.reconfigure(sqlExtension(getDialect(engine), schema, database)), systemThemeEffect()],
     });
     view.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps

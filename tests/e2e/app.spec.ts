@@ -40,6 +40,13 @@ async function setSql(sql: string): Promise<void> {
   await page.keyboard.insertText(sql);
 }
 
+/** With a diagnostic tooltip open: the box and its text are the app's surface and text colors of the theme. */
+async function expectTooltipColors(theme: 'light' | 'dark'): Promise<void> {
+  const [box, text] = theme === 'dark' ? ['rgb(44, 44, 42)', 'rgb(236, 235, 230)'] : ['rgb(255, 255, 255)', 'rgb(31, 31, 30)'];
+  await expect(page.locator('.cm-tooltip-hover')).toHaveCSS('background-color', box);
+  await expect(page.locator('.cm-tooltip-hover .cm-diagnostic')).toHaveCSS('color', text);
+}
+
 async function runCurrent(): Promise<void> {
   await page.keyboard.press('ControlOrMeta+Enter');
 }
@@ -291,6 +298,14 @@ test('autocomplete suggests tables, columns and alias columns from the schema', 
   await page.keyboard.type('SELECT * FROM car');
   const tooltip = page.locator('.cm-tooltip-autocomplete');
   await expect(tooltip).toContainText('cards');
+  // the selected row has the app's highlight in both themes, not CodeMirror's blue
+  const selected = tooltip.locator('li[aria-selected]');
+  await setTheme('dark');
+  await expect(selected).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.1)');
+  await page.screenshot({ path: join(shots, 'autocomplete-dark.png') });
+  await setTheme('light');
+  await expect(selected).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.07)');
+  await page.screenshot({ path: join(shots, 'autocomplete-light.png') });
   await page.keyboard.press('Escape');
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('SELECT * FROM cards c WHERE c.sta');
@@ -358,6 +373,13 @@ test('a syntax error is underlined after a pause, with the parser message in the
   await marks.hover();
   await expect(page.locator('.cm-tooltip-lint')).toContainText('Possível erro de sintaxe');
   await expect(page.locator('.cm-tooltip-lint')).toContainText("'FRM' is not valid");
+  // the theme changes with the tooltip open
+  await setTheme('dark');
+  await expectTooltipColors('dark');
+  await page.screenshot({ path: join(shots, 'syntax-tooltip-dark.png') });
+  await setTheme('light');
+  await expectTooltipColors('light');
+  await page.screenshot({ path: join(shots, 'syntax-tooltip-light.png') });
   // fixed: the mark goes
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('SELECT * FROM cards;');
@@ -371,6 +393,29 @@ test('a syntax error is underlined after a pause, with the parser message in the
   await expect(marks).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.press('Delete');
+});
+
+// the tooltip's colors are the app's own; the marker of an invisible character takes CodeMirror's, which follow its theme
+test('the editor follows the system theme, also in a tab parked while it changed', async () => {
+  const tabs = page.getByTestId('tab');
+  await expect(tabs).toHaveCount(2);
+  await setTheme('light');
+  await tabs.first().click();
+  await setSql('SELECT 1\u200b;');
+  await page.keyboard.press('Escape');
+  const marker = page.locator('.cm-specialChar');
+  await expect(marker).toHaveCSS('color', 'rgb(255, 0, 0)');
+  await setTheme('dark');
+  await expect(marker).toHaveCSS('color', 'rgb(255, 119, 136)');
+  await setTheme('light');
+  await expect(marker).toHaveCSS('color', 'rgb(255, 0, 0)');
+  await tabs.last().click();
+  await setTheme('dark');
+  await tabs.first().click();
+  await expect(marker).toHaveCSS('color', 'rgb(255, 119, 136)');
+  await setTheme('light');
+  await setSql('');
+  await tabs.last().click();
 });
 
 test('Cmd+T picker filters by "api pro" and opens a tab; Cmd+W closes it', async () => {
