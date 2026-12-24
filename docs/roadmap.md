@@ -44,6 +44,7 @@ What is outside the current version, what each item requires, and what is still 
 | Item | What it requires |
 |---|---|
 | **Developer ID and notarization** | An Apple Developer account, the Developer ID certificate and an app-specific password stored as repository secrets, and a `notarytool` step in `release.yml`. Until then, the dmg carries only the ad-hoc signature and the first launch requires allowing the app by hand (README). |
+| **Hardened runtime** | Signing with `--options runtime` and the entitlements Electron needs, so another process of the same user cannot inject code. It needs a Mac to check that the signed app opens, that the Keychain prompt behaves and that injection is in fact blocked; CI only verifies the signature. |
 | **macOS x64 (Intel)** | The macOS builds are arm64 only. It comes in if someone uses an Intel Mac, and it doubles the cost of macOS minutes in the release. |
 
 ## Linux outside the current choice
