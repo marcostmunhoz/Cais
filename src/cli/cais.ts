@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { parseArgs, UsageError, MAX_SQL_BYTES, type Command, type SqlSource } from './args';
 import { send, type Reply } from './client';
@@ -107,6 +107,14 @@ function pidAlive(pid: number): boolean {
   }
 }
 
+function ownSocket(path: string): boolean {
+  try {
+    return lstatSync(path).uid === process.getuid?.();
+  } catch {
+    return false;
+  }
+}
+
 function readIfExists(path: string): string | null {
   try {
     return readFileSync(path, 'utf8');
@@ -141,7 +149,7 @@ async function main(argv: string[]): Promise<number> {
   }
   if (!request) return EXIT.ok;
 
-  const found = discoverEndpoint({ env: process.env, platform: process.platform, home: homedir(), readFile: readIfExists, pidAlive });
+  const found = discoverEndpoint({ env: process.env, platform: process.platform, home: homedir(), readFile: readIfExists, pidAlive, ownSocket });
   if ('protocolMismatch' in found) {
     return fail(PROTOCOL_MISMATCH_MESSAGE, 'protocol_mismatch', EXIT.usage);
   }
