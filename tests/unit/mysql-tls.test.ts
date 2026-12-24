@@ -125,6 +125,18 @@ describe('verified TLS', () => {
     expect(s.packets).toHaveLength(1);
   });
 
+  it('without a pasted CA a certificate for another name never suggests turning a check or TLS off', async () => {
+    // only the public authorities apply here, which the fake server cannot pass: the error is the one Node gives for a wrong name
+    const error = { code: 'HANDSHAKE_SSL_ERROR', reason: 'Hostname/IP does not match certificate\'s altnames', cert: {} };
+    const params: MysqlConnectParams = { host: 'db.example.com', port: 3306, user: 'u', password: PASSWORD, tls: { mode: 'verify', checkName: true } };
+    const { message } = mapMysqlError(error, errorContext(params));
+    expect(message).toContain('não é para este host');
+    expect(message).toContain('o nome que está no certificado');
+    expect(message).toContain('interceptando');
+    expect(message).not.toMatch(/deslig/i);
+    expect(mapMysqlError(error, errorContext({ ...params, tls: verify })).message).toContain('pode desligar a conferência do nome');
+  });
+
   it('an IP host is checked against the IP addresses of the certificate', async () => {
     const good = await attempt({ cert: 'ip-127' });
     expect(good.message).toBeUndefined();

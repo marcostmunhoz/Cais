@@ -59,7 +59,11 @@ interface RawError {
 function tlsFailure(error: unknown, ctx: ErrorContext): MessageRef {
   const cloudSql = ctx.cloudSql === true;
   const problem = certificateProblem(error);
-  if (problem === 'name') return ref(cloudSql ? 'mainMisc.driver.cloudSqlName' : 'mainMisc.driver.certificateName');
+  if (problem === 'name') {
+    if (cloudSql) return ref('mainMisc.driver.cloudSqlName');
+    // without a registered CA the host name check cannot be turned off: do not suggest it
+    return ref(ctx.noCa ? 'mainMisc.driver.certificateNameNoCa' : 'mainMisc.driver.certificateName');
+  }
   if (problem === 'invalid') {
     if (cloudSql) return ref('mainMisc.driver.cloudSqlCertificate');
     return ref(ctx.noCa ? 'mainMisc.driver.certificateNotPublic' : 'mainMisc.driver.certificateInvalid');

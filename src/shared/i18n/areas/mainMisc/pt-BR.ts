@@ -43,6 +43,8 @@ export const ptBR = {
     tlsFailed: 'A conexão TLS com o servidor falhou.',
     certificateName:
       'O certificado do servidor não é para este host. Use como host o nome que está no certificado. Se você confia nesta CA só para este servidor, pode desligar a conferência do nome.',
+    certificateNameNoCa:
+      'O certificado do servidor não é para este host. Use como host o nome que está no certificado. Não ignore: alguém pode estar interceptando a conexão.',
     certificateInvalid:
       'O certificado do servidor não pôde ser verificado. Ele pode ter sido renovado ou trocado, ou alguém pode estar interceptando a conexão. Confira a CA do servidor no ambiente com uma fonte confiável.',
     certificateNotPublic:

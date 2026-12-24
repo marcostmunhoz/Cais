@@ -40,6 +40,8 @@ export const en: Shape<typeof ptBR> = {
     tlsFailed: 'The TLS connection to the server failed.',
     certificateName:
       'The server’s certificate is not for this host. Use the name in the certificate as the host. If you trust this CA only for this server, you can turn off the host name check.',
+    certificateNameNoCa:
+      'The server’s certificate is not for this host. Use the name in the certificate as the host. Do not ignore this: someone may be intercepting the connection.',
     certificateInvalid:
       'The server’s certificate could not be verified. It may have been renewed or replaced, or someone may be intercepting the connection. Check the environment’s server CA against a trusted source.',
     certificateNotPublic:
