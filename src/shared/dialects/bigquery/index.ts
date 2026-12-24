@@ -13,13 +13,18 @@ const agentRules: AgentRules = {
   systemSchemas: ['information_schema'],
   secretSchemas: [],
   // OBJ.*: a signed Cloud Storage URL (write included) would reach the agent, signed by the connection's account
-  deniedFunctions: ['EXTERNAL_QUERY', 'OBJ.FETCH_METADATA', 'OBJ.GET_ACCESS_URL', 'OBJ.MAKE_REF'],
+  // SESSION_USER and the project variables: the account e-mail and the Google Cloud project
+  deniedFunctions: ['EXTERNAL_QUERY', 'OBJ.FETCH_METADATA', 'OBJ.GET_ACCESS_URL', 'OBJ.MAKE_REF', 'SESSION_USER'],
+  // @@reservation is a path that starts with the project
+  deniedVariables: ['PROJECT_ID', 'DATASET_PROJECT_ID', 'RESERVATION'],
   writeVerbs: [],
   isValidDatabaseName: (name) => DATASET_NAME.test(name),
   isUnknownFunction: isUnknownUnqualifiedFunction,
   messages: {
     systemSchemaWrite: 'Agents do not write to INFORMATION_SCHEMA.',
     systemSchemaRead: 'Agents do not read this schema.',
+    functionNotAllowed: (name) =>
+      `The function ${name} is not allowed for agents (named lock, wait, server file, server state, signed URL or account identity).`,
     jobsMetadata:
       'Agents do not read INFORMATION_SCHEMA.JOBS* or SESSIONS*: those views show the SQL of other people in the project.',
   },

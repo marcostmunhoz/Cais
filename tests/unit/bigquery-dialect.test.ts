@@ -634,7 +634,7 @@ describe('the dialect object', () => {
     const r = d.agentRules;
     expect(r.systemSchemas).toEqual(['information_schema']);
     expect(r.secretSchemas).toEqual([]);
-    expect(r.deniedFunctions).toEqual(['EXTERNAL_QUERY', 'OBJ.FETCH_METADATA', 'OBJ.GET_ACCESS_URL', 'OBJ.MAKE_REF']);
+    expect(r.deniedFunctions).toEqual(['EXTERNAL_QUERY', 'OBJ.FETCH_METADATA', 'OBJ.GET_ACCESS_URL', 'OBJ.MAKE_REF', 'SESSION_USER']);
     expect(r.writeVerbs).toEqual([]);
     expect(r.isValidDatabaseName('my_dataset1')).toBe(true);
     for (const bad of ['', 'a-b', 'a.b', 'a b', 'a`b', 'é', 'a\n', 'x'.repeat(1025)]) expect(r.isValidDatabaseName(bad), bad).toBe(false);

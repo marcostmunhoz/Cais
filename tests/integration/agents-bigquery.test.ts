@@ -152,6 +152,13 @@ describe('refusals for agents', () => {
     expect(fake.requests).toHaveLength(0);
   });
 
+  it('SESSION_USER() and @@project_id are function_not_allowed and nothing reaches the server', async () => {
+    for (const sql of ['SELECT SESSION_USER()', 'SELECT @@project_id']) {
+      await expect(q({ env: 'api/bq', sql }), sql).rejects.toMatchObject({ code: 'function_not_allowed' });
+    }
+    expect(fake.requests).toHaveLength(0);
+  });
+
   it('INFORMATION_SCHEMA.JOBS* and SESSIONS* are system_schema, in any spelling; the other views are not', async () => {
     for (const sql of [
       'SELECT query FROM region-us.INFORMATION_SCHEMA.JOBS',

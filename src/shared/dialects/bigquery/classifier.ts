@@ -153,6 +153,7 @@ function withMain(tokens: Tok[], from: number): string | null {
 
 interface Facts {
   functions: string[];
+  variables: string[];
   remoteCalls: string[];
   externalQuery: boolean;
   jobsMetadata: boolean;
@@ -184,7 +185,15 @@ function facts(all: Tok[], tokens: Tok[]): Facts {
     else if (!(eff.length === 2 && BUILTIN_FUNCTIONS.has(eff.join('.')) && (bareEff || upper[0] === 'SAFE'))) remote.add(upper.join('.'));
   }
   const legacyDirective = all.some((t) => t.kind === 'comment' && /^#\s*(legacysql|standardsql)/i.test(t.text));
-  return { functions: [...functions], remoteCalls: [...remote], externalQuery, jobsMetadata, legacyDirective };
+  // `@@name`, also spaced or commented (`@@ name`, `@ @name`), where the lexer sees "@" and then a parameter or a name
+  const variables = tokens.flatMap((t, k) => {
+    if (t.kind === 'sysvar') return [asciiUpper(t.text.slice(2))];
+    if (!isPunct(t, '@')) return [];
+    if (tokens[k + 1]?.kind === 'param' && tokens[k + 1]!.text.startsWith('@')) return [asciiUpper(tokens[k + 1]!.text.slice(1))];
+    if (!isPunct(tokens[k + 1], '@') || !isName(tokens[k + 2])) return [];
+    return [nameParts(tokens[k + 2]!).map(asciiUpper).join('.')];
+  });
+  return { variables, functions: [...functions], remoteCalls: [...remote], externalQuery, jobsMetadata, legacyDirective };
 }
 
 function make(kind: StatementKind, verb: string, allowed: boolean, extra: Partial<Classification>): Classification {
@@ -208,6 +217,7 @@ export function classify(statement: string): Classification {
   const f = facts(withEsc, tokens);
   const extra: Partial<Classification> = {
     functions: f.functions,
+    ...(f.variables.length ? { systemVariables: f.variables } : {}),
     ...(f.remoteCalls.length ? { remoteCalls: f.remoteCalls } : {}),
     ...(f.externalQuery ? { externalQuery: true } : {}),
     ...(f.jobsMetadata ? { jobsMetadata: true } : {}),

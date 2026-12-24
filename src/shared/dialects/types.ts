@@ -34,6 +34,8 @@ export interface Classification {
   executableComment?: 'versioned' | 'plain';
   /** Upper-case names written right before "(" outside strings and comments: the functions it may call. */
   functions?: string[];
+  /** Upper-case names of the system variables read (`@@project_id` gives PROJECT_ID). GoogleSQL only. */
+  systemVariables?: string[];
   /** An optimizer hint changes a session variable for the statement (SET_VAR, MAX_EXECUTION_TIME). */
   setVarHint?: boolean;
   /** A called function that changes server state outside any transaction (replication, keyring, firewall…). */
@@ -105,6 +107,8 @@ export interface AgentRules {
   secretSchemas: string[];
   /** Upper-case function names agents never call. */
   deniedFunctions: string[];
+  /** Upper-case system variables agents never read (`Classification.systemVariables`). */
+  deniedVariables?: string[];
   /** Verbs an agent may run as writes (always inside a transaction, always approved). */
   writeVerbs: string[];
   /** --database from an agent: a plain name the engine accepts, without hidden text. */
@@ -120,6 +124,8 @@ export interface AgentRules {
     systemSchemaRead: string;
     /** Reading the metadata of other people's jobs or sessions (`system_schema`). Absent: `systemSchemaRead`. */
     jobsMetadata?: string;
+    /** Refusing one of the `deniedFunctions`, when the engine's reasons differ from the general text. */
+    functionNotAllowed?(name: string): string;
   };
 }
 
