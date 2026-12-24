@@ -23,6 +23,7 @@ function server(sqlMode: string) {
     { engine: 'mysql', host: 'h', port: 1, user: 'u', tls: { mode: 'verify', checkName: true } },
     '5.7.44',
     1,
+    sqlMode,
   );
   return { session, sent };
 }

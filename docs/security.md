@@ -89,7 +89,7 @@ What the user approves in the modal has to be what the server runs. So agent SQL
 
 ### Agent sessions
 
-- **Their own connections**, never the user's tabs. The session reasserts utf8mb4, `sql_mode`, `autocommit` and the mode before each statement.
+- **Their own connections**, never the user's tabs. The session reasserts utf8mb4, `sql_mode`, `autocommit` and the mode before each statement. A reused connection is reset between requests and gets back the `sql_mode` it started with, which the reset would lose.
 - **The read connection is reset between requests** (`COM_RESET_CONNECTION` and the mode again): user variables, named locks, character set, temporary tables and prepared statements from one request do not reach the next, nor from a request with a withheld result to one with a released result.
 - **Time limits** (30 s on the server and a cut at 35 s per statement, 60 s per read request, 60 s per approved write until the second decision, 10 s waiting for a lock) keep an agent from holding a lock or a connection. `KILL QUERY` uses a fresh credential, because the IAM token from when the connection opened may have expired.
 - **A write that persists outside the transaction stops the request** (`non_transactional_write`), warning that Rollback does not undo it.

@@ -63,6 +63,8 @@ export class MysqlSession implements DbSession {
     private readonly params: MysqlConnectParams,
     readonly serverVersion: string,
     private readonly threadId: number,
+    /** The sql_mode the session started with: the handshake and init_connect set it, and a reset loses it. */
+    private readonly baseSqlMode: string,
   ) {
     const lost = (info: DbSessionError): void => {
       if (this.closing) return;
@@ -165,7 +167,7 @@ export class MysqlSession implements DbSession {
     return !this.dead && !this.closing;
   }
 
-  /** COM_RESET_CONNECTION, then mode and limits again (the reset brings back the server defaults). */
+  /** COM_RESET_CONNECTION, then sql_mode, mode and limits again (the reset brings back the server defaults). */
   async reset(): Promise<void> {
     await this.pendingKill;
     if (this.dead) throw new DriverError(this.dead.message, this.dead);
@@ -178,6 +180,8 @@ export class MysqlSession implements DbSession {
       });
     });
     this.selectLimit = null;
+    // before applyMode, which pins what it reads
+    await this.exec(`SET SESSION sql_mode = '${this.baseSqlMode}'`);
     await this.applyMode(this.mode, { strict: this.strict });
     await this.applyLimits(this.limits);
   }
@@ -434,9 +438,9 @@ export async function openMysqlSession(params: MysqlConnectParams): Promise<Mysq
     throw new DriverError(info.message, info);
   }
   try {
-    const { rows } = await query(conn, 'SELECT VERSION()');
-    const version = String((rows[0] as unknown[])[0]);
-    return new MysqlSession(conn, params, version, conn.threadId as number);
+    const { rows } = await query(conn, 'SELECT VERSION(), @@SESSION.sql_mode');
+    const [version, sqlMode] = rows[0] as unknown[];
+    return new MysqlSession(conn, params, String(version), conn.threadId as number, parseSqlMode(String(sqlMode ?? '')).join(','));
   } catch (error) {
     conn.destroy();
     const info = mapMysqlError(error, errorContext(params));
