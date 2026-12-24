@@ -1,7 +1,7 @@
 // What each engine can do, for both sides: the renderer needs it too and cannot see the driver. Pure TypeScript.
 
 import { canonical } from './canonical';
-import type { BigqueryEnvironment, Credential, Engine, MysqlEnvironment, MysqlTls, SessionMode } from './model';
+import { SQL_MODE_FLAGS, type BigqueryEnvironment, type Credential, type Engine, type MysqlEnvironment, type MysqlTls, type SessionMode, type SqlModeFlag } from './model';
 
 export interface EngineCapabilities {
   /**
@@ -17,10 +17,12 @@ export interface EngineCapabilities {
   dryRun?: boolean;
   /** The editor checks the syntax of a statement while it is typed, with a grammar of its own (no server involved). */
   syntaxCheck?: boolean;
+  /** The sql_mode flags an environment may turn off for its sessions. Absent: the engine has no sql_mode. */
+  sqlModeFlags?: readonly SqlModeFlag[];
 }
 
 const CAPABILITIES: Record<Engine, EngineCapabilities> = {
-  mysql: { modes: ['read-only', 'transaction', 'autocommit'], gridEdit: true, lazyColumns: false, dryRun: false, syntaxCheck: true },
+  mysql: { modes: ['read-only', 'transaction', 'autocommit'], gridEdit: true, lazyColumns: false, dryRun: false, syntaxCheck: true, sqlModeFlags: SQL_MODE_FLAGS },
   // BigQuery only reads in this version: no transactions, no auto-commit, no editing in the grid
   bigquery: { modes: ['read-only'], gridEdit: false, lazyColumns: true, dryRun: true, syntaxCheck: false },
 };

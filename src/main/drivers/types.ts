@@ -1,4 +1,4 @@
-import type { Engine, MysqlTls, SessionMode } from '@shared/model';
+import type { Engine, MysqlTls, SessionMode, SqlModeFlag } from '@shared/model';
 import type { SchemaTree, StatementError, StatementResult } from '@shared/results';
 import type { MessageRef } from '@shared/i18n';
 
@@ -28,6 +28,8 @@ export interface MysqlConnectParams {
   tls: MysqlConnectTls;
   /** Fresh parameters for a side connection opened later (KILL QUERY): an IAM token from open time may have expired. */
   refresh?: () => Promise<ConnectParams>;
+  /** sql_mode flags the environment turns off; applied when a session opens. */
+  sqlModeOff?: readonly SqlModeFlag[];
 }
 
 export interface BigqueryConnectParams {

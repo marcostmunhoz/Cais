@@ -24,7 +24,7 @@ The interface follows the system's light or dark theme and uses the system fonts
 
 ## Projects, environments and credentials
 
-- **Project › environments.** An environment has a name, host, port, an optional default database, a credential, its TLS setting (MySQL), a production flag and the agent access level. **Production** comes checked when the name is `pro`, `prod` or `production`, and can be changed.
+- **Project › environments.** An environment has a name, host, port, an optional default database, a credential, its TLS setting and the [`sql_mode` flags it turns off](#sql_mode-per-environment) (MySQL), a production flag and the agent access level. **Production** comes checked when the name is `pro`, `prod` or `production`, and can be changed.
 - **A credential is a registry entry of its own**, used by as many environments as needed, so user and password are not repeated environment by environment. The registry shows how many environments use it. Deleting a credential in use is refused, with the list of environments; deleting a project that still has environments or scripts is also refused.
 - **Two credential types:**
   - *User and password.* The password is encrypted by the system vault (`safeStorage`, Keychain on macOS, Secret Service on Linux). Without the vault available, Cais refuses to save the password: it never writes a password in plain text. On Linux the vault only counts with a real keyring (GNOME Keyring, KWallet): if Chromium falls back to storage without a keyring (`basic_text`, which uses a key fixed in the code) or does not know which one it used (`unknown`), Cais treats it as unavailable, and the refusal adds how to install or unlock the keyring and the `--password-store=gnome-libsecret` option. A Google IAM credential does not use the vault and keeps working. In the form, an empty password keeps the current one.
@@ -48,6 +48,17 @@ The setting belongs to the environment, not to the credential, because it descri
 - **Environments saved before the setting existed** count as Required without a CA: one with a certificate from a public authority keeps working, the others stop connecting until the setting is filled in and saved (Google IAM ones ask for the project and instance, or the CA, before anything else). There is no exception for `localhost`. One notice at startup lists them, and the form says so.
 - A change of TLS is a change of connection: tabs reconnect, agent grants are revoked and pending requests expire, and the Trail records it without the certificate or key.
 - Changing a credential's type is refused while an environment that uses it has a TLS setting the new type cannot use.
+
+## sql_mode per environment
+
+A MySQL environment may turn off flags of the server's `sql_mode` for its sessions. The only one offered is `ONLY_FULL_GROUP_BY`, off the list by default.
+
+- **Why it exists:** the server default refuses common analytical queries (a selected column that is neither grouped nor aggregated), and the alternative is typing `SET sql_mode` on every connection, which Read-only and agent sessions refuse. With the flag off, such a column takes its value from any row of the group, so a write that copies it can store any of those values.
+- **Why only this flag:** flags that guard writes (strict mode) change what is stored with no error, and flags that change how text is read would disagree with the classifier. There is no free initial SQL for the same reason: a fixed list cannot carry a statement.
+- **Where it applies:** every tab in every mode, and agent reads and writes, from the moment each connection opens. The rest of the server's `sql_mode` is kept, except a combination mode that would turn the flag on again (`ANSI`). A `SET sql_mode` typed in Transaction or Auto-commit still wins until the tab reconnects.
+- A change of it is a change of connection: tabs reconnect, agent grants are revoked and pending requests expire, and the Trail records it.
+- **Routines keep it:** a procedure, function or trigger created from such a session stores that `sql_mode` and runs with it for everyone.
+- **Older Cais:** a version from before this setting blocks the environments that use it until they are saved again, which drops the setting.
 
 ## IAM login on Cloud SQL
 
@@ -317,6 +328,7 @@ A process that writes to the data folder could point an environment's host at an
 | MCP server | The CLI covers agents with a shell. An MCP adapter would be a thin layer over the same local protocol. |
 | DDL and statements with an implicit commit by agents | They cannot be undone. An agent only reads or does DML inside a transaction. |
 | SSH tunnel, Cloud SQL Connector, syncing between machines | Direct IAM login, over verified TLS with the CA fetched by Cais, covers Cloud SQL without a proxy or another package. |
+| Free initial SQL per environment, or setting other server variables | The environment only turns off flags from a closed list (see [sql_mode per environment](#sql_mode-per-environment)); free text would be a statement that runs on its own, also for agents. |
 | Client certificates, unverified TLS, falling back to no TLS | Verified TLS or an explicit Off cover the servers in scope; an unverified channel looks protected and is not (see [security.md](security.md#mysql-connections)). |
 | Automatic update, an automatic version check or a new-version notice outside the About window | Without a Developer ID on macOS the system would not let the app replace itself, and the Linux `.deb` is installed by hand. An automatic query would send the IP and the version to GitHub without the user asking, and would require an option to turn it off. The About window only queries when the user clicks. |
 | Developer signing and notarization of the app | The package gets a local ad-hoc signature (see the README). |

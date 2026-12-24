@@ -2,8 +2,9 @@
 import { MySQL, SQLDialect } from '@codemirror/lang-sql';
 
 /**
- * The sessions always run with backslash escapes on (the app removes NO_BACKSLASH_ESCAPES), so the highlighter
- * must read 'x\'' the same way the server does; the stock MySQL spec has them off.
+ * The highlighter reads 'x\'' with backslash escapes on, the server default; the stock MySQL spec has them off. Only
+ * Read-only and agent sessions remove NO_BACKSLASH_ESCAPES, so on a server that defaults to it the colours of an
+ * Auto-commit or Transaction tab may disagree with the server.
  */
 export const MYSQL_AS_SERVER = SQLDialect.define({ ...MySQL.spec, backslashEscapes: true });
 /**

@@ -4,7 +4,7 @@ import { engineVersionLabel, getDialect } from '@shared/dialects/registry';
 
 describe('engine capabilities', () => {
   it('MySQL takes the three modes and grid editing', () => {
-    expect(capabilitiesOf('mysql')).toEqual({ modes: ['read-only', 'transaction', 'autocommit'], gridEdit: true, lazyColumns: false, dryRun: false, syntaxCheck: true });
+    expect(capabilitiesOf('mysql')).toEqual({ modes: ['read-only', 'transaction', 'autocommit'], gridEdit: true, lazyColumns: false, dryRun: false, syntaxCheck: true, sqlModeFlags: ['ONLY_FULL_GROUP_BY'] });
   });
   it('the initial mode follows production and what the engine accepts', () => {
     const mysql = capabilitiesOf('mysql');

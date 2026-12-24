@@ -116,6 +116,8 @@ test('a Google IAM credential and a BigQuery environment are registered in the f
   await expect(form.getByRole('alert')).toContainText('número inteiro de GiB a partir de 1');
   await form.getByLabel('Limite de bytes por consulta (GiB)').fill('1');
   await form.getByLabel('Dataset padrão (opcional)').fill('vendas');
+  // BigQuery has no sql_mode
+  await expect(form.getByTestId('env-sql-mode')).toHaveCount(0);
 
   // Test connection: token, datasets.list and a dry run, all against the fake server
   await form.getByRole('button', { name: 'Testar conexão' }).click();

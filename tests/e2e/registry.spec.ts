@@ -162,6 +162,28 @@ test('the Trail has a line per copied environment and per environment of a renam
   await trail.getByRole('button', { name: 'Fechar' }).click();
 });
 
+test('ONLY_FULL_GROUP_BY turned off in the registry: the query runs and the tooltip says so', async () => {
+  await page.getByRole('button', { name: 'Cadastrar ambiente ou credencial' }).click();
+  const form = registry();
+  await form.locator('.registry-list .tree-row', { hasText: /^dev$/ }).first().click();
+  const flag = form.getByTestId('env-sql-mode').getByRole('checkbox', { name: /ONLY_FULL_GROUP_BY/ });
+  await expect(flag).not.toBeChecked();
+  await flag.check();
+  await form.getByRole('button', { name: 'Salvar' }).click();
+  await expect(form.getByText('Salvo')).toBeVisible();
+  await form.getByTestId('env-sql-mode').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(shots, 'registry-sql-mode.png') });
+  await form.getByRole('button', { name: 'Fechar' }).click();
+  await page.getByTestId('env-dev').first().click();
+  await expect(page.getByTestId('conn-chip')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+  await expect(page.getByTestId('conn-chip')).toHaveAttribute('title', /sql_mode sem ONLY_FULL_GROUP_BY$/);
+  await page.locator('.cm-content').click();
+  // `n` is neither grouped nor aggregated: ERR 1055 with the server default
+  await page.keyboard.insertText("SELECT g, n, COUNT(*) FROM (SELECT 'agrupado' AS g, 1 AS n UNION ALL SELECT 'agrupado', 2) AS t GROUP BY g");
+  await page.getByTestId('run').click();
+  await expect(page.locator('[role=gridcell]', { hasText: 'agrupado' }).first()).toBeVisible();
+});
+
 test('after a relaunch on the same userData nothing is blocked and a copied environment connects', async () => {
   await app.close();
   ({ app, page } = await launch(userData));

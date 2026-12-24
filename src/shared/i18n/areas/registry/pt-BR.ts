@@ -85,6 +85,10 @@ export const ptBR = {
     host: 'Host',
     port: 'Porta',
     database: { database: 'Banco padrão (opcional)', dataset: 'Dataset padrão (opcional)' },
+    sqlModeOff: 'Desligar no sql_mode',
+    sqlModeFlag: { ONLY_FULL_GROUP_BY: 'aceita coluna fora do GROUP BY; o valor vem de uma linha qualquer do grupo' },
+    sqlModeHint:
+      'Vale para as suas abas e para os agentes neste ambiente, a cada conexão. O resto do sql_mode do servidor não muda. Procedures e triggers criadas daqui guardam esta escolha.',
     engine: 'Motor',
     engineLabel: 'Motor do ambiente',
     gcpProject: 'Projeto do Google Cloud',

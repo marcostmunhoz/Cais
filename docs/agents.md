@@ -218,7 +218,7 @@ An environment with `engine: "bigquery"` is read-only in this version. `cais llm
 | Auto-commit | 1,000 affected rows per request and 5,000 in 15 minutes per environment |
 | Requests remembered for `status` | The 100 most recent, in memory |
 
-Each agent session speaks only utf8mb4, with `sql_mode` without `NO_BACKSLASH_ESCAPES` and `ANSI_QUOTES`, and restates this (along with the mode) before each statement. A stuck query does not block the next ones in the same environment.
+Each agent session speaks only utf8mb4, with `sql_mode` without `NO_BACKSLASH_ESCAPES` and `ANSI_QUOTES`, and restates this (along with the mode) before each statement. A session may also run with `sql_mode` flags the user turned off for the environment (only `ONLY_FULL_GROUP_BY`: a column outside `GROUP BY` then takes its value from any row of the group). A stuck query does not block the next ones in the same environment.
 
 ## Exit codes
 

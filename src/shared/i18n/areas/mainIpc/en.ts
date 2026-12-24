@@ -19,6 +19,8 @@ export const en: Shape<typeof ptBR> = {
       cloudSql: (p) => `automatic (${p.project}/${p.instance})`,
       replaced: 'TLS: certificate or key replaced',
     },
+    changeSqlModeOff: (p) => `turned off in sql_mode: ${p.from} → ${p.to}`,
+    sqlModeNone: 'nothing',
     environmentCopied: (p) => `Environment created (copy of ${p.source}); agent access: ${p.level}.`,
     projectRenamed: (p) => `Project renamed: ${p.from} → ${p.to}.`,
     environmentCreated: (p) => `Environment created; agent access: ${p.level}.`,

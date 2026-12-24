@@ -279,6 +279,12 @@ export function registerIpc(services: Services): void {
         const to = tlsLabel(env.tls);
         changes.push(from === to ? tr.tls.replaced : tr.changeTls({ from, to }));
       }
+      if (env.engine === 'mysql' && before.engine === 'mysql') {
+        // the stored list is sorted and absent when empty, so equal text means equal lists
+        const from = before.sqlModeOff?.join(', ') ?? '';
+        const to = env.sqlModeOff?.join(', ') ?? '';
+        if (from !== to) changes.push(tr.changeSqlModeOff({ from: from || tr.sqlModeNone, to: to || tr.sqlModeNone }));
+      }
       if (changes.length > 0) services.recordConfig(tr.environmentChanged({ changes: changes.join('; ') }), env);
       if (wasBlocked) services.recordConfig(tr.environmentReleased, env);
     }

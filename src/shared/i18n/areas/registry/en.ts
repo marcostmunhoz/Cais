@@ -85,6 +85,10 @@ export const en: Shape<typeof ptBR> = {
     host: 'Host',
     port: 'Port',
     database: { database: 'Default database (optional)', dataset: 'Default dataset (optional)' },
+    sqlModeOff: 'Turn off in sql_mode',
+    sqlModeFlag: { ONLY_FULL_GROUP_BY: 'accepts columns outside GROUP BY; the value comes from any row of the group' },
+    sqlModeHint:
+      'Applies to your tabs and to agents in this environment, on every connection. The rest of the server sql_mode does not change. Procedures and triggers created from here keep this choice.',
     engine: 'Engine',
     engineLabel: 'Environment engine',
     gcpProject: 'Google Cloud project',

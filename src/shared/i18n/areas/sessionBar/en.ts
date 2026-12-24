@@ -26,6 +26,7 @@ export const en: Shape<typeof ptBR> = {
   save: 'Save',
   saveTitle: (p) => `Save script (${p.save}) · Save as (${p.saveAs})`,
   production: 'Production',
+  sqlModeOff: (p) => `sql_mode without ${p.flags}`,
   currentDatabase: { database: 'Current database', dataset: 'Current dataset' },
   noDatabase: { database: '(no database)', dataset: '(no dataset)' },
   modeGroup: 'Session mode',

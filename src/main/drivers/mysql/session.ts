@@ -8,7 +8,7 @@ import type { DbSession, DbSessionError, ExecuteOptions, MysqlConnectParams } fr
 import { DriverError } from '../types';
 import { closeQuietly, connect, mysqlParams, query } from './connection';
 import { errorContext, mapMysqlError } from './errors';
-import { parseSqlMode, withoutLexingModes } from './sql-mode';
+import { parseSqlMode, withoutFlags, withoutLexingModes } from './sql-mode';
 import { columnMeta, toCell, type FieldLike } from './values';
 
 const SERVER_STATUS_IN_TRANS = 0x0001;
@@ -63,7 +63,10 @@ export class MysqlSession implements DbSession {
     private readonly params: MysqlConnectParams,
     readonly serverVersion: string,
     private readonly threadId: number,
-    /** The sql_mode the session started with: the handshake and init_connect set it, and a reset loses it. */
+    /**
+     * The sql_mode the session started with (the handshake and init_connect set it, without the flags the
+     * environment turns off): a reset loses it.
+     */
     private readonly baseSqlMode: string,
   ) {
     const lost = (info: DbSessionError): void => {
@@ -440,7 +443,12 @@ export async function openMysqlSession(params: MysqlConnectParams): Promise<Mysq
   try {
     const { rows } = await query(conn, 'SELECT VERSION(), @@SESSION.sql_mode');
     const [version, sqlMode] = rows[0] as unknown[];
-    return new MysqlSession(conn, params, String(version), conn.threadId as number, parseSqlMode(String(sqlMode ?? '')).join(','));
+    const current = String(sqlMode ?? '');
+    const adjusted = withoutFlags(current, params.sqlModeOff ?? []);
+    // only names the server itself listed are sent back: nothing from the registry reaches the SQL
+    if (adjusted !== null) await query(conn, `SET SESSION sql_mode = '${adjusted}'`);
+    const baseSqlMode = adjusted ?? parseSqlMode(current).join(',');
+    return new MysqlSession(conn, params, String(version), conn.threadId as number, baseSqlMode);
   } catch (error) {
     conn.destroy();
     const info = mapMysqlError(error, errorContext(params));

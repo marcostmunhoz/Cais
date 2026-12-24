@@ -17,6 +17,8 @@ export const ptBR = {
       replaced: 'TLS: certificado ou chave trocados',
     },
     /** One line per environment created by duplicating a project. */
+    changeSqlModeOff: (p: { from: string; to: string }) => `desligado no sql_mode: ${p.from} → ${p.to}`,
+    sqlModeNone: 'nada',
     environmentCopied: (p: { source: string; level: string }) => `Ambiente criado (cópia de ${p.source}); acesso de agentes: ${p.level}.`,
     /** One line per environment of the renamed project. */
     projectRenamed: (p: { from: string; to: string }) => `Projeto renomeado: ${p.from} → ${p.to}.`,

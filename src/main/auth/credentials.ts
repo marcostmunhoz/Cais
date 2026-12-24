@@ -1,4 +1,4 @@
-import type { Credential, Engine, Environment, MysqlTls } from '@shared/model';
+import type { Credential, Engine, Environment, MysqlTls, SqlModeFlag } from '@shared/model';
 import { mysqlTlsOf, tlsProblem } from '@shared/engines';
 import { m, ref } from '@shared/i18n';
 import { CaisError } from '../errors';
@@ -59,7 +59,7 @@ export async function resolveCredential(
 }
 
 export function toConnectParams(
-  target: { host: string; port: number; database?: string },
+  target: { host: string; port: number; database?: string; sqlModeOff?: readonly SqlModeFlag[] },
   resolved: ResolvedCredential,
   tls: MysqlConnectTls,
 ): MysqlConnectParams {
@@ -71,6 +71,7 @@ export function toConnectParams(
     ...(resolved.password !== undefined ? { password: resolved.password } : {}),
     ...(resolved.authPlugin ? { authPlugin: resolved.authPlugin } : {}),
     tls,
+    ...(target.sqlModeOff?.length ? { sqlModeOff: target.sqlModeOff } : {}),
   };
 }
 
@@ -101,7 +102,7 @@ async function cloudSqlTls(cas: CloudSqlCas, request: CloudSqlCaRequest): Promis
 
 /** The environment's own fields that matter to a connection, as the person's form or the catalog gives them. */
 export type ConnectTarget =
-  | { engine: 'mysql'; host: string; port: number; tls?: MysqlTls; credentialId: string }
+  | { engine: 'mysql'; host: string; port: number; tls?: MysqlTls; sqlModeOff?: readonly SqlModeFlag[]; credentialId: string }
   | { engine: 'bigquery'; gcpProject: string; maxBytesBilled?: number; credentialId: string };
 
 /**
@@ -142,5 +143,5 @@ export async function connectParamsFor(
     });
   }
   const resolved = await resolveCredential(credential, deps.sources, 'mysql');
-  return toConnectParams({ host: target.host, port: target.port, database }, resolved, tls);
+  return toConnectParams({ host: target.host, port: target.port, database, sqlModeOff: target.sqlModeOff }, resolved, tls);
 }

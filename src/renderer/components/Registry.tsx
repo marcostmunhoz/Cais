@@ -11,9 +11,10 @@ import {
   type Engine,
   type Environment,
   type MysqlTls,
+  type SqlModeFlag,
 } from '@shared/model';
 import { getDialect } from '@shared/dialects/registry';
-import { GIB, isGcpProjectId } from '@shared/engines';
+import { capabilitiesOf, GIB, isGcpProjectId } from '@shared/engines';
 import { AUTO_COMMIT_MAX_ROWS } from '@shared/agents';
 import type { GcloudAccount } from '@shared/ipc';
 import { MAX_CATALOG_NAME, sameName } from '@shared/names';
@@ -301,6 +302,8 @@ function EnvironmentForm({
   const [pasted, setPasted] = useState(sourceTls?.mode === 'verify' && !!sourceTls.ca);
   const [sqlProject, setSqlProject] = useState(sourceTls?.mode === 'cloudsql' ? sourceTls.project : '');
   const [sqlInstance, setSqlInstance] = useState(sourceTls?.mode === 'cloudsql' ? sourceTls.instance : '');
+  const [sqlModeOff, setSqlModeOff] = useState<SqlModeFlag[]>(source?.engine === 'mysql' ? (source.sqlModeOff ?? []) : []);
+  const sqlModeFlags = capabilitiesOf(engine).sqlModeFlags;
   const [gcpProject, setGcpProject] = useState(source?.engine === 'bigquery' ? source.gcpProject : '');
   // GiB, 100 filled in on a new environment; empty means no limit
   const [maxGib, setMaxGib] = useState(
@@ -441,7 +444,7 @@ function EnvironmentForm({
               host,
               port: draftPort,
               tls: mysqlTls(),
-              ...(source?.engine === 'mysql' && source.sqlModeOff ? { sqlModeOff: source.sqlModeOff } : {}),
+              ...(sqlModeOff.length > 0 ? { sqlModeOff } : {}),
             }),
         ...(database.trim() ? { defaultDatabase: database.trim() } : {}),
         credentialId,
@@ -556,6 +559,26 @@ function EnvironmentForm({
         <label htmlFor="env-db">{v.database[getDialect(engine).databaseTerm]}</label>
         <input id="env-db" className="input" value={database} onChange={(e) => setDatabase(e.target.value)} autoComplete="off" />
       </div>
+      {sqlModeFlags && (
+        <div className="field" role="group" aria-labelledby="env-sql-mode-label" data-testid="env-sql-mode">
+          <span className="label" id="env-sql-mode-label">
+            {v.sqlModeOff}
+          </span>
+          {sqlModeFlags.map((flag) => (
+            <label key={flag} className="check">
+              <input
+                type="checkbox"
+                checked={sqlModeOff.includes(flag)}
+                onChange={(e) => setSqlModeOff(e.target.checked ? [...sqlModeOff, flag] : sqlModeOff.filter((f) => f !== flag))}
+              />
+              <span>
+                <code className="mono">{flag}</code> {v.sqlModeFlag[flag]}
+              </span>
+            </label>
+          ))}
+          <span className="hint">{v.sqlModeHint}</span>
+        </div>
+      )}
       {bigquery && (
         <div className="field">
           <label htmlFor="env-max-gib">{v.maxGib}</label>
