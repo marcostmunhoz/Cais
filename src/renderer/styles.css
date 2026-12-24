@@ -310,6 +310,14 @@ html:not(.platform-darwin) .sidebar {
   white-space: normal;
 }
 
+.tree-filter {
+  padding: 2px 6px 4px 0;
+}
+
+.tree-filter .input {
+  height: 24px;
+}
+
 .sidebar-resizer {
   position: absolute;
   top: 0;

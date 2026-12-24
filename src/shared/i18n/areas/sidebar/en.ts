@@ -28,6 +28,16 @@ export const en: Shape<typeof ptBR> = {
   refreshSchema: 'Refresh schema',
   collapseDatabases: { database: 'Collapse databases', dataset: 'Collapse datasets' },
   expandDatabases: { database: 'Expand databases', dataset: 'Expand datasets' },
+  otherDatabases: {
+    database: (p) => `Other databases (${p.count})`,
+    dataset: (p) => `Other datasets (${p.count})`,
+  },
+  filterDatabases: { database: 'Filter databases', dataset: 'Filter datasets' },
+  filterDatabasesIn: {
+    database: (p) => `Filter databases of ${p.name}`,
+    dataset: (p) => `Filter datasets of ${p.name}`,
+  },
+  noDatabaseFound: { database: 'No database found', dataset: 'No dataset found' },
   loadingColumns: 'Loading columns…',
   loadingDatasetColumns: 'Reading…',
   subtype: { 'materialized-view': 'materialized view', external: 'external table', snapshot: 'snapshot' },

@@ -168,9 +168,16 @@ test('the tab opens read-only with the dataset in the bar and the tree reads col
   await expect(picker).toHaveValue('vendas');
   await expect(page.getByLabel('Banco atual')).toHaveCount(0);
 
-  // datasets are listed with no columns read yet
+  // only the default dataset is listed; the others are behind the group, which starts closed. No columns read yet
   await expect(page.getByTestId('database-vendas')).toBeVisible();
+  await expect(page.getByTestId('database-logs')).toHaveCount(0);
+  const others = page.getByTestId('databases-others-bq-dev');
+  await expect(others).toHaveText('Outros datasets (2)');
+  await others.click();
   await expect(page.getByTestId('database-logs')).toBeVisible();
+  await expect(page.getByTestId('databases-filter-bq-dev')).toHaveCount(0);
+  await others.click();
+  await expect(page.getByTestId('database-logs')).toHaveCount(0);
   const schemaReads = () => fake.requestsTo('/tables/', 'GET').length;
   expect(schemaReads()).toBe(0);
   await page.getByTestId('database-vendas').click();
@@ -518,6 +525,7 @@ test('a full path with the project completes the dataset tables, and a BigQuery 
 test('a dataset row shows a discreet loading signal while its columns are read', async () => {
   await page.getByTestId('env-bq-dev').click();
   await expect(chip()).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+  await page.getByTestId('databases-others-bq-dev').click();
   const row = page.getByTestId('database-logs');
   fake.tableGetDelayMs = 1500;
   try {

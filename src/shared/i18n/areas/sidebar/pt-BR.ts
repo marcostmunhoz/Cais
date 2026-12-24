@@ -25,6 +25,17 @@ export const ptBR = {
   refreshSchema: 'Atualizar schema',
   collapseDatabases: { database: 'Recolher bancos', dataset: 'Recolher datasets' },
   expandDatabases: { database: 'Expandir bancos', dataset: 'Expandir datasets' },
+  /** The group below the default database and the ones with an open tab. */
+  otherDatabases: {
+    database: (p: { count: number }) => `Outros bancos (${p.count})`,
+    dataset: (p: { count: number }) => `Outros datasets (${p.count})`,
+  },
+  filterDatabases: { database: 'Filtrar bancos', dataset: 'Filtrar datasets' },
+  filterDatabasesIn: {
+    database: (p: { name: string }) => `Filtrar bancos de ${p.name}`,
+    dataset: (p: { name: string }) => `Filtrar datasets de ${p.name}`,
+  },
+  noDatabaseFound: { database: 'Nenhum banco encontrado', dataset: 'Nenhum dataset encontrado' },
   loadingColumns: 'Carregando colunas…',
   loadingDatasetColumns: 'Lendo…',
   /** What kind of BigQuery table or view a row is, next to its name. */

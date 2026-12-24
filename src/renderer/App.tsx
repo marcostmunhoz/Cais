@@ -67,7 +67,8 @@ function useGlobalShortcuts() {
         handled();
         commitCellEditor();
         void requestCloseTab(active);
-      } else if (e.key === 'Enter' && active && !anyDialogOpen()) {
+      } else if (e.key === 'Enter' && active && !anyDialogOpen() && !(e.target as HTMLElement | null)?.closest?.('.tree-filter')) {
+        // not from the sidebar's database filter: Enter there is about the search, never about running SQL
         handled();
         commitCellEditor();
         void runTab(active, e.shiftKey ? 'all' : 'current');

@@ -3,7 +3,7 @@ import { Bot, Camera, ChevronDown, ChevronRight, Database, ExternalLink, Eye, Fi
 import type { Environment, Project, SavedScript } from '@shared/model';
 import { lastRunText, sortByRecency } from '@shared/scripts';
 import { shortcutText } from '@shared/shortcuts';
-import type { SchemaTable } from '@shared/results';
+import type { SchemaTable, SchemaTree } from '@shared/results';
 import { capabilitiesOf } from '@shared/engines';
 import { getDialect } from '@shared/dialects/registry';
 import {
@@ -20,6 +20,7 @@ import {
   renameProject,
   renameScript,
 } from '../lib/actions';
+import { databaseList, databasesInTabs, FILTER_ABOVE, filterDatabases } from '../lib/databaseList';
 import { m } from '../lib/i18n';
 import { setState, useStore } from '../lib/store';
 import { ContextMenu, type MenuEntry } from './ui';
@@ -92,7 +93,7 @@ function TableNode({
   );
 }
 
-function DatabaseNode({ env, db }: { env: Environment; db: { name: string; tables: SchemaTable[] } }) {
+function DatabaseNode({ env, db, depth }: { env: Environment; db: { name: string; tables: SchemaTable[] }; depth: number }) {
   const [open, setOpen] = useState(false);
   // engines that read columns per dataset do it when the dataset is opened
   const lazy = !!capabilitiesOf(env.engine).lazyColumns;
@@ -105,7 +106,7 @@ function DatabaseNode({ env, db }: { env: Environment; db: { name: string; table
     <>
       <div
         className="tree-row"
-        style={{ paddingLeft: 6 + 2 * 12 }}
+        style={{ paddingLeft: 6 + depth * 12 }}
         onClick={toggle}
         data-testid={`database-${db.name}`}
         aria-busy={lazy && columns?.status === 'loading' ? true : undefined}
@@ -121,14 +122,83 @@ function DatabaseNode({ env, db }: { env: Environment; db: { name: string; table
       </div>
       {open &&
         db.tables.map((t) => (
-          <TableNode key={t.name} env={env} database={db.name} table={t} depth={3} columnsLoading={lazy && (!columns || columns.status === 'loading')} />
+          <TableNode key={t.name} env={env} database={db.name} table={t} depth={depth + 1} columnsLoading={lazy && (!columns || columns.status === 'loading')} />
         ))}
       {open && lazy && columns?.status === 'error' && (
-        <div className="tree-error" style={{ paddingLeft: 6 + 3 * 12 }}>
+        <div className="tree-error" style={{ paddingLeft: 6 + (depth + 1) * 12 }}>
           {columns.error}
         </div>
       )}
       {open && db.tables.length === 0 && <div className="tree-loading">{m().sidebar.noTables}</div>}
+    </>
+  );
+}
+
+/**
+ * The databases of an expanded environment: the default one and the ones with an open tab, then the rest behind a group
+ * that starts closed (not kept). Without a default database there is nothing to pick by, so all of them are listed.
+ */
+function Databases({ env, databases }: { env: Environment; databases: SchemaTree['databases'] }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  // as text: a selector must give the same value while nothing changed (the tabs change on every keystroke)
+  const inTabs = useStore((s) => JSON.stringify(databasesInTabs(s.tabs, s.sessions, env.id)));
+  const { shown, others } = databaseList(databases, env.defaultDatabase, JSON.parse(inTabs) as string[]);
+  const text = m().sidebar;
+  const term = getDialect(env.engine).databaseTerm;
+  const long = others ?? shown;
+  const filterable = long.length > FILTER_ABOVE;
+  const found = filterable ? filterDatabases(long, query) : long;
+  const depth = others ? 3 : 2;
+  const filter = filterable && (
+    <div key="filter:" className="tree-filter" style={{ paddingLeft: 6 + depth * 12 }}>
+      <input
+        className="input"
+        type="search"
+        placeholder={text.filterDatabases[term]}
+        aria-label={text.filterDatabasesIn[term]({ name: env.name })}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+        data-testid={`databases-filter-${env.name}`}
+      />
+    </div>
+  );
+  const none = found.length === 0 && (
+    <div key="none:" className="tree-loading" style={{ paddingLeft: 6 + depth * 12 + 14 }}>
+      {text.noDatabaseFound[term]}
+    </div>
+  );
+  const node = (db: SchemaTree['databases'][number], at: number) => <DatabaseNode key={`db:${db.name}`} env={env} db={db} depth={at} />;
+  if (!others) return <>{[filter, ...found.map((db) => node(db, 2)), none]}</>;
+  const toggle = (): void => setOpen((o) => !o);
+  // one flat list: a database that moves between the two parts keeps its row (and stays open)
+  return (
+    <>
+      {[
+        ...shown.map((db) => node(db, 2)),
+        others.length > 0 && (
+          <div
+            key="others:"
+            className="tree-row"
+            style={{ paddingLeft: 6 + 2 * 12 }}
+            role="button"
+            tabIndex={0}
+            aria-expanded={open}
+            onClick={toggle}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return;
+              e.preventDefault();
+              toggle();
+            }}
+            data-testid={`databases-others-${env.name}`}
+          >
+            <span className="chev">{open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}</span>
+            <span className="label">{text.otherDatabases[term]({ count: others.length })}</span>
+          </div>
+        ),
+        ...(open && others.length > 0 ? [filter, ...found.map((db) => node(db, 3)), none] : []),
+      ]}
     </>
   );
 }
@@ -299,7 +369,7 @@ function EnvNode({ env, expanded, onToggle }: { env: Environment; expanded: bool
       {expanded && <ScriptsGroup env={env} />}
       {expanded && schema?.status === 'loading' && !schema.tree && <div className="tree-loading">{text.loadingSchema}</div>}
       {expanded && schema?.status === 'error' && <div className="tree-error">{schema.error}</div>}
-      {expanded && schema?.tree?.databases.map((db) => <DatabaseNode key={db.name} env={env} db={db} />)}
+      {expanded && schema?.tree && <Databases env={env} databases={schema.tree.databases} />}
     </>
   );
 }
