@@ -19,6 +19,21 @@ export const ptBR = {
   projectHasEnvironments: (p: { names: string }) => `O projeto ainda tem ambientes: ${p.names}. Apague os ambientes primeiro.`,
   projectHasScripts: (p: { count: number }) => `O projeto tem ${f.count(p.count, { one: 'script', other: 'scripts' })}.`,
   hostRequired: 'Informe o host.',
+  tls: {
+    iamOff: 'Com Google IAM o TLS não pode ficar desligado.',
+    iamNeedsCa: 'Com Google IAM, cole a CA do servidor.',
+    cloudSqlNeedsIam: 'O certificado automático só funciona com uma credencial Google IAM.',
+    cloudSqlInvalid: 'Informe o projeto do Google Cloud e o nome da instância.',
+    caInvalid: 'A CA do servidor deve ser um ou mais certificados PEM, e nada além disso.',
+    keyInvalid: 'A chave pública do servidor deve ser uma chave RSA em PEM de pelo menos 2048 bits.',
+    privateKey: 'Isto é uma chave privada. Cole só o certificado ou a chave pública.',
+    tooLong: 'O texto PEM passa de 64 KB.',
+    nameCheckNeedsCa: 'Para não conferir o nome do host, informe a CA do servidor.',
+    credentialKind: (p: { names: string }) =>
+      `O TLS destes ambientes não combina com o outro tipo de credencial: ${p.names}. Ajuste o TLS deles antes.`,
+    review: (p: { count: number; names: string }) =>
+      `As conexões MySQL agora verificam o TLS. Sem essa configuração, um ambiente só conecta se o certificado do servidor for de uma autoridade pública (com Google IAM, não conecta). Abra no Cadastro, confira o TLS e salve: ${p.names}.`,
+  },
   gcpProjectRequired: 'Informe o projeto do Google Cloud.',
   gcpProjectInvalid:
     'O projeto do Google Cloud não é um id válido: de 6 a 30 caracteres, com letras minúsculas, números e hífens, começando por uma letra (um projeto de domínio se escreve dominio.com:projeto).',

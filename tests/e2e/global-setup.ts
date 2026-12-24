@@ -1,5 +1,5 @@
 import mysql from 'mysql2/promise';
-import { startMysql } from '../support/mysql-container';
+import { startMysql, verifiedTls } from '../support/mysql-container';
 
 /** Starts the throwaway MySQL (random port, cais-test-*) and seeds it. Returns the teardown. */
 export default async function globalSetup(): Promise<() => void> {
@@ -11,6 +11,7 @@ export default async function globalSetup(): Promise<() => void> {
     password: db.password,
     database: db.database,
     multipleStatements: true,
+    ...verifiedTls(db),
   });
   await conn.query(`
     CREATE TABLE companies (id INT PRIMARY KEY, name VARCHAR(80) NOT NULL, national_id CHAR(14) NULL);
@@ -36,6 +37,7 @@ export default async function globalSetup(): Promise<() => void> {
     user: db.user,
     password: db.password,
     database: db.database,
+    ca: db.ca,
   });
   return () => db.stop();
 }

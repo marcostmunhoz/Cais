@@ -314,7 +314,7 @@ describe('SessionManager: bytes of a BigQuery statement', () => {
     const driver: Driver = { engine: 'mysql', open: async () => plain, introspect: async () => ({ databases: [] }), test: async () => ({ serverVersion: 'x' }) };
     const my = new SessionManager({
       getEnvironment: () => ({ id: 'my', projectId: 'p', name: 'dev', engine: 'mysql', host: 'h', port: 3306, credentialId: 'c', production: false }),
-      resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: 'off' }),
+      resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: { mode: 'verify', checkName: true } }),
       getDriver: () => driver,
       getDialect,
       emit: () => {},

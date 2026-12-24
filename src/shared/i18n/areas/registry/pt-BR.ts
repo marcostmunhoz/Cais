@@ -8,7 +8,7 @@ export const ptBR = {
   duplicateTitle: 'Abre um ambiente novo com estes dados',
   duplicateOf: (p: { source: string }) => `Cópia de ${p.source}. Confira e salve para criar o ambiente novo.`,
   duplicateSourceBlocked:
-    'O ambiente de origem está bloqueado (foi alterado fora do Cais, ou ainda não foi conferido). Confira host, porta, credencial, a marcação de produção e o acesso de agentes antes de salvar a cópia.',
+    'O ambiente de origem está bloqueado (foi alterado fora do Cais, ou ainda não foi conferido). Confira host, porta, TLS, credencial, a marcação de produção e o acesso de agentes antes de salvar a cópia.',
   renameProject: (p: { name: string }) => `Renomear o projeto ${p.name}`,
   renameProjectTitle: 'Renomear projeto',
   dialogTitle: 'Cadastro',
@@ -55,6 +55,21 @@ export const ptBR = {
     usedBy: (p: { count: number }) => `Usada em ${f.count(p.count, { one: 'ambiente', other: 'ambientes' })}`,
   },
   environment: {
+    tls: 'TLS',
+    tlsRequired: 'Exigido',
+    tlsOff: 'Desligado',
+    tlsCa: 'CA do servidor (PEM, opcional)',
+    tlsCaIam: 'CA do servidor (PEM)',
+    tlsCaHint:
+      'O ca.pem da pasta de dados do servidor, ou o server-ca.pem baixado do console do Cloud SQL. Sem CA, valem as autoridades públicas.',
+    tlsCaIamHint: 'O server-ca.pem baixado do console do Cloud SQL, ou o ca.pem da pasta de dados do servidor.',
+    tlsCheckName: 'Conferir o nome no certificado',
+    tlsKey: 'Chave pública do servidor (PEM)',
+    tlsKeyHint:
+      'Sem TLS, consultas e resultados trafegam em texto claro. O valor sai de SHOW STATUS LIKE \'Caching_sha2_password_rsa_public_key\', lido por um caminho confiável, ou do public_key.pem do servidor.',
+    tlsReview: 'Este ambiente foi salvo antes de o Cais verificar o TLS. Confira a configuração e salve.',
+    tlsCloudSql: (p: { project: string; instance: string }) =>
+      `Certificado automático de ${p.project}/${p.instance}. Cole uma CA para usar no lugar dele.`,
     gcpProjectPlaceholder: 'meu-projeto-123',
     project: 'Projeto',
     newProject: 'Novo projeto…',
@@ -90,7 +105,7 @@ export const ptBR = {
     testing: 'Testando…',
     test: 'Testar conexão',
     blocked:
-      'Este ambiente está bloqueado (foi alterado fora do Cais, ou ainda não foi conferido desde que a proteção do cadastro foi criada): nada conecta nele, nem você nem agentes. Confira host, porta, credencial, a marcação de produção e o acesso de agentes, e salve para liberar.',
+      'Este ambiente está bloqueado (foi alterado fora do Cais, ou ainda não foi conferido desde que a proteção do cadastro foi criada): nada conecta nele, nem você nem agentes. Confira host, porta, TLS, credencial, a marcação de produção e o acesso de agentes, e salve para liberar.',
   },
   /** Hint under the agent level. */
   levelHint: {

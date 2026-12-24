@@ -7,7 +7,7 @@ import { quoteIdent } from '@shared/dialects/mysql/literals';
 import type { DbSession, DbSessionError, ExecuteOptions, MysqlConnectParams } from '../types';
 import { DriverError } from '../types';
 import { closeQuietly, connect, mysqlParams, query } from './connection';
-import { mapMysqlError } from './errors';
+import { errorContext, mapMysqlError } from './errors';
 import { columnMeta, toCell, type FieldLike } from './values';
 
 const SERVER_STATUS_IN_TRANS = 0x0001;
@@ -77,12 +77,7 @@ export class MysqlSession implements DbSession {
   }
 
   private map(error: unknown, cancelled: boolean): DbSessionError {
-    return mapMysqlError(error, {
-      iam: this.params.authPlugin === 'mysql_clear_password',
-      host: this.params.host,
-      port: this.params.port,
-      cancelled,
-    });
+    return mapMysqlError(error, errorContext(this.params, cancelled));
   }
 
   private reportFatal(info: DbSessionError): void {
@@ -440,12 +435,7 @@ export async function openMysqlSession(params: MysqlConnectParams): Promise<Mysq
   try {
     conn = await connect(params);
   } catch (error) {
-    const info = mapMysqlError(error, {
-      iam: params.authPlugin === 'mysql_clear_password',
-      host: params.host,
-      port: params.port,
-      cancelled: false,
-    });
+    const info = mapMysqlError(error, errorContext(params));
     throw new DriverError(info.message, info);
   }
   try {
@@ -454,7 +444,7 @@ export async function openMysqlSession(params: MysqlConnectParams): Promise<Mysq
     return new MysqlSession(conn, params, version, conn.threadId as number);
   } catch (error) {
     conn.destroy();
-    const info = mapMysqlError(error, { iam: false, host: params.host, port: params.port, cancelled: false });
+    const info = mapMysqlError(error, errorContext(params));
     throw new DriverError(info.message, info);
   }
 }

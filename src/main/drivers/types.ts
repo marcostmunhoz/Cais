@@ -1,6 +1,9 @@
-import type { Engine, SessionMode } from '@shared/model';
+import type { Engine, MysqlTls, SessionMode } from '@shared/model';
 import type { SchemaTree, StatementError, StatementResult } from '@shared/results';
 import type { MessageRef } from '@shared/i18n';
+
+/** The TLS setting as the driver takes it. 'cloudsql' is not connectable yet: its CA has to be resolved first. */
+export type MysqlConnectTls = Exclude<MysqlTls, { mode: 'cloudsql' }>;
 
 export interface MysqlConnectParams {
   /** Absent in older callers and tests: MySQL is the default. */
@@ -11,7 +14,7 @@ export interface MysqlConnectParams {
   user: string;
   password?: string; // password or IAM token
   authPlugin?: 'mysql_clear_password'; // IAM
-  tls: 'off' | 'required'; // required = encrypt without verifying (ssl-mode=REQUIRED)
+  tls: MysqlConnectTls;
   /** Fresh parameters for a side connection opened later (KILL QUERY): an IAM token from open time may have expired. */
   refresh?: () => Promise<ConnectParams>;
 }

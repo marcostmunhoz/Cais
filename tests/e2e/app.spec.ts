@@ -12,6 +12,7 @@ const db = JSON.parse(process.env.CAIS_TEST_MYSQL!) as {
   user: string;
   password: string;
   database: string;
+  ca: string;
 };
 
 let userData: string;
@@ -78,6 +79,9 @@ test('empty state, then register credential, project and environments', async ()
     await dialog.getByLabel('Host').fill(db.host);
     await dialog.getByLabel('Porta').fill(String(db.port));
     await dialog.getByLabel('Banco padrão (opcional)').fill(db.database);
+    // the test server's certificate comes from its own CA and names no host
+    await dialog.getByLabel('CA do servidor (PEM, opcional)').fill(db.ca);
+    await dialog.getByLabel('Conferir o nome no certificado').uncheck();
     if (envName === 'pro') await expect(dialog.getByLabel('Produção')).toBeChecked();
     else await expect(dialog.getByLabel('Produção')).not.toBeChecked();
     await dialog.getByRole('button', { name: 'Testar conexão' }).click();

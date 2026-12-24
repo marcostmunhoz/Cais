@@ -10,6 +10,10 @@ export interface TestMysql {
   password: string;
   database: string;
   rootPassword: string;
+  /** The CA the server generated for itself (its certificate names no host). */
+  ca: string;
+  /** The server's RSA public key, for logins without TLS. */
+  publicKey: string;
   stop(): void;
 }
 
@@ -54,15 +58,26 @@ export function removeLeftovers(): void {
   }
 }
 
-async function waitReady(port: number, user: string, password: string, database: string): Promise<void> {
+/**
+ * How the tests' own connections reach the container: verified TLS against its CA. A login without TLS would depend
+ * on whether the server's auth cache already holds the password.
+ */
+export function verifiedTls(db: { ca: string }): { ssl: { ca: string; rejectUnauthorized: true } } {
+  return { ssl: { ca: db.ca, rejectUnauthorized: true } };
+}
+
+async function waitReady(name: string, port: number, user: string, password: string, database: string): Promise<{ ca: string; publicKey: string }> {
   const deadline = Date.now() + 120_000;
   let lastError: unknown;
   while (Date.now() < deadline) {
     try {
-      const conn = await mysql.createConnection({ host: '127.0.0.1', port, user, password, database, connectTimeout: 2000 });
+      // the server ends its own PEM files with a NUL byte
+      const read = (file: string): string => docker('exec', name, 'cat', `/var/lib/mysql/${file}`).replaceAll('\0', '').trim();
+      const ca = read('ca.pem');
+      const conn = await mysql.createConnection({ host: '127.0.0.1', port, user, password, database, connectTimeout: 2000, ...verifiedTls({ ca }) });
       await conn.query('SELECT 1');
       await conn.end();
-      return;
+      return { ca, publicKey: read('public_key.pem') };
     } catch (error) {
       lastError = error;
       await new Promise((r) => setTimeout(r, 1000));
@@ -99,8 +114,8 @@ export async function startMysql(): Promise<TestMysql> {
     const mapping = docker('port', name, '3306/tcp').split('\n')[0]!;
     const port = Number(mapping.slice(mapping.lastIndexOf(':') + 1));
     if (!port || port === 3306) throw new Error(`Unexpected published port: ${mapping}`);
-    await waitReady(port, user, password, database);
-    return { name, host: '127.0.0.1', port, user, password, database, rootPassword, stop };
+    const pem = await waitReady(name, port, user, password, database);
+    return { name, host: '127.0.0.1', port, user, password, database, rootPassword, ...pem, stop };
   } catch (error) {
     stop();
     throw error;

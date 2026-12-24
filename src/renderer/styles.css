@@ -1586,6 +1586,16 @@ kbd {
   box-shadow: 0 0 0 2px var(--accent-muted);
 }
 
+textarea.input.pem {
+  height: auto;
+  flex: none;
+  padding: 6px 8px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre;
+}
+
 .check {
   display: flex;
   align-items: center;

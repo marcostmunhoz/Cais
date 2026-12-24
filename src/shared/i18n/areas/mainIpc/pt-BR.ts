@@ -6,6 +6,16 @@ export const ptBR = {
   blockedCredentialTest:
     'Esta credencial é usada por um ambiente bloqueado (alterado fora do Cais ou ainda não conferido). Confira e salve o ambiente antes de testar.',
   trail: {
+    changeTls: (p: { from: string; to: string }) => `TLS: ${p.from} → ${p.to}`,
+    tls: {
+      unset: 'não configurado',
+      off: 'desligado',
+      publicRoots: 'verificado, autoridades públicas',
+      ownCa: 'verificado, CA própria',
+      ownCaNoName: 'verificado, CA própria, nome não conferido',
+      cloudSql: (p: { project: string; instance: string }) => `automático (${p.project}/${p.instance})`,
+      replaced: 'TLS: certificado ou chave trocados',
+    },
     /** One line per environment created by duplicating a project. */
     environmentCopied: (p: { source: string; level: string }) => `Ambiente criado (cópia de ${p.source}); acesso de agentes: ${p.level}.`,
     /** One line per environment of the renamed project. */

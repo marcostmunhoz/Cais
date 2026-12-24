@@ -10,7 +10,26 @@ export const ptBR = {
     'A chave da proteção foi recriada (seal.json removido ou ilegível): a trilha anterior a este momento não pode mais ser verificada.',
   credentialNoPassword: (p: { name: string }) => `A credencial "${p.name}" não tem senha salva.`,
   /** Friendly rewrites of MySQL errors (the server's own text is kept as `detail` and never translated). */
+  /** Refusals before connecting: the environment's TLS setting does not allow it. */
+  tls: {
+    iamNeedsCa: 'Com Google IAM o Cais só conecta por TLS verificado com a CA do servidor. Abra o ambiente no Cadastro e cole a CA em TLS.',
+    cloudSqlNeedsIam: 'O certificado automático só funciona com uma credencial Google IAM. Ajuste o TLS do ambiente no Cadastro.',
+    cloudSqlUnavailable: 'Buscar o certificado automaticamente ainda não está disponível. Cole a CA do servidor no ambiente.',
+  },
   driver: {
+    unknownHost: (p: { host: string }) => `Host ${p.host} não encontrado.`,
+    noTls: 'O servidor, ou algo no caminho até ele, não oferece TLS.',
+    tlsRequired: 'O servidor só aceita conexões com TLS.',
+    tlsInjected: 'Chegaram dados antes de o TLS se estabelecer: algo no caminho até o servidor pode estar interferindo.',
+    tlsFailed: 'A conexão TLS com o servidor falhou.',
+    certificateName:
+      'O certificado do servidor não é para este host. Use como host o nome que está no certificado. Se você confia nesta CA só para este servidor, pode desligar a conferência do nome.',
+    certificateInvalid:
+      'O certificado do servidor não pôde ser verificado. Ele pode ter sido renovado ou trocado, ou alguém pode estar interceptando a conexão. Confira a CA do servidor no ambiente com uma fonte confiável.',
+    loginMethod: 'O servidor pediu um método de login que o Cais não usa nesta conexão.',
+    plainLoginOnly: 'Sem TLS, o Cais só entra com caching_sha2_password e a chave pública do servidor cadastrada.',
+    plainPasswordRefused:
+      'Usuário ou senha recusados. Sem TLS, o Cais só entra em contas com caching_sha2_password e com a chave pública atual do servidor.',
     noResponse: (p: { host: string; port: number }) => `Sem resposta de ${p.host}:${p.port}. A VPN está ligada?`,
     iamRefused:
       'Login IAM recusado. Confira se o usuário IAM existe na instância e se a conta tem permissão de login no Cloud SQL.',

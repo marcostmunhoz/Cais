@@ -7,7 +7,26 @@ export const en: Shape<typeof ptBR> = {
   sealRecreated:
     'The protection key was recreated (seal.json removed or unreadable): the trail before this point can no longer be verified.',
   credentialNoPassword: (p) => `The credential "${p.name}" has no saved password.`,
+  /** Refusals before connecting: the environment's TLS setting does not allow it. */
+  tls: {
+    iamNeedsCa: 'With Google IAM, Cais only connects over TLS verified with the server’s CA. Open the environment in the Registry and paste the CA under TLS.',
+    cloudSqlNeedsIam: 'The automatic certificate only works with a Google IAM credential. Adjust the environment’s TLS in the Registry.',
+    cloudSqlUnavailable: 'Fetching the certificate automatically is not available yet. Paste the server’s CA in the environment.',
+  },
   driver: {
+    unknownHost: (p) => `Host ${p.host} not found.`,
+    noTls: 'The server, or something on the way to it, does not offer TLS.',
+    tlsRequired: 'The server only accepts connections with TLS.',
+    tlsInjected: 'Data arrived before TLS was established: something on the way to the server may be interfering.',
+    tlsFailed: 'The TLS connection to the server failed.',
+    certificateName:
+      'The server’s certificate is not for this host. Use the name in the certificate as the host. If you trust this CA only for this server, you can turn off the host name check.',
+    certificateInvalid:
+      'The server’s certificate could not be verified. It may have been renewed or replaced, or someone may be intercepting the connection. Check the environment’s server CA against a trusted source.',
+    loginMethod: 'The server asked for a login method that Cais does not use on this connection.',
+    plainLoginOnly: 'Without TLS, Cais only logs in with caching_sha2_password and the server’s registered public key.',
+    plainPasswordRefused:
+      'User or password refused. Without TLS, Cais only logs in accounts that use caching_sha2_password, with the server’s current public key.',
     noResponse: (p) => `No response from ${p.host}:${p.port}. Is the VPN on?`,
     iamRefused:
       'IAM login refused. Check that the IAM user exists on the instance and that the account has permission to log in to Cloud SQL.',

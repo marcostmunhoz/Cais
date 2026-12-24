@@ -40,11 +40,9 @@ afterAll(async () => {
 });
 
 describe('connection', () => {
-  it('logs in with caching_sha2_password, without and with TLS', async () => {
-    const plain = await mysqlDriver.test(params());
-    expect(plain.serverVersion).toMatch(/^8\.4/);
-    const tls = await mysqlDriver.test(params({ tls: 'required' }));
-    expect(tls.serverVersion).toMatch(/^8\.4/);
+  it('logs in with caching_sha2_password over verified TLS', async () => {
+    const { serverVersion } = await mysqlDriver.test(params());
+    expect(serverVersion).toMatch(/^8\.4/);
   });
 
   it('maps a refused connection to the VPN hint', async () => {

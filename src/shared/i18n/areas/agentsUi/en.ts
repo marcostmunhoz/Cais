@@ -200,6 +200,7 @@ export const en: Shape<typeof ptBR> = {
     connectFailed: 'Could not connect to the environment.',
     connectFailedDetail: (p) => `Could not connect to the environment. ${p.detail}`,
     loginRefused: 'Login refused by the server.',
+    tlsSetup: 'The environment’s TLS setting needs review in Cais.',
     credentialUnavailable: 'Could not get the environment’s credential. Ask the user to check the registry in Cais.',
     socketPathTaken: 'A file already exists at the agent socket path.',
     socketInUse: 'Another Cais already has agent access on.',

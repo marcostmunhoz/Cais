@@ -235,7 +235,7 @@ function sessionsHarness() {
     introspect: async () => ({ databases: [] }),
     test: async () => ({ serverVersion: 'x' }),
   };
-  const sessions = new AgentSessions({ getDriver: () => driver, resolveConnectParams: async (e) => ({ host: env.host, port: env.port, ...(e.defaultDatabase ? { database: e.defaultDatabase } : {}), user: 'u', password: 'secret-pw', tls: 'off' }), scheduler: clock });
+  const sessions = new AgentSessions({ getDriver: () => driver, resolveConnectParams: async (e) => ({ host: env.host, port: env.port, ...(e.defaultDatabase ? { database: e.defaultDatabase } : {}), user: 'u', password: 'secret-pw', tls: { mode: 'verify', checkName: true } }), scheduler: clock });
   return { sessions, opened, clock, failOpen: (e: Error) => (openError = e) };
 }
 const plan = (...texts: string[]) => texts.map((text) => ({ text }));
@@ -295,7 +295,7 @@ describe('AgentSessions', () => {
     };
     const s = new AgentSessions({
       getDriver: () => ({ engine: 'mysql', open: async () => failing(), introspect: async () => ({ databases: [] }), test: async () => ({ serverVersion: 'x' }) }),
-      resolveConnectParams: async () => ({ host: env.host, port: env.port, user: 'app_ro', tls: 'off' }),
+      resolveConnectParams: async () => ({ host: env.host, port: env.port, user: 'app_ro', tls: { mode: 'verify', checkName: true } }),
     });
     const read = await s.runRead(env, { statements: plan('SELECT * FROM t'), maxRows: 10 });
     const write = await s.runWrite(env, { statements: plan('UPDATE t SET a = 1'), maxRows: 10 });
@@ -333,7 +333,7 @@ describe('AgentSessions', () => {
     session.script = [() => ({ kind: 'write', verb: 'UPDATE', affectedRows: 2, inTransaction: true })];
     const s2 = new AgentSessions({
       getDriver: () => ({ engine: 'mysql', open: async () => session, introspect: async () => ({ databases: [] }), test: async () => ({ serverVersion: 'x' }) }),
-      resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: 'off' }),
+      resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: { mode: 'verify', checkName: true } }),
     });
     const run = await s2.runWrite(env, { statements: plan('UPDATE t SET a = 1 WHERE id = 1'), maxRows: 10 });
     expect(run.open).toBe(true);
@@ -348,7 +348,7 @@ describe('AgentSessions', () => {
     failing.script = [() => ({ inTransaction: true }), () => ({ error: { message: 'boom', code: 'ER_Y' }, inTransaction: true })];
     const s = new AgentSessions({
       getDriver: () => ({ engine: 'mysql', open: async () => failing, introspect: async () => ({ databases: [] }), test: async () => ({ serverVersion: 'x' }) }),
-      resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: 'off' }),
+      resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: { mode: 'verify', checkName: true } }),
     });
     const r = await s.runWrite(env, { statements: plan('UPDATE a SET x = 1 WHERE id = 1', 'UPDATE b SET x = 1 WHERE id = 1', 'UPDATE c SET x = 1 WHERE id = 1'), maxRows: 10 });
     expect(r).toMatchObject({ open: false, error: { code: 'ER_Y' } });
@@ -360,7 +360,7 @@ describe('AgentSessions', () => {
     sneaky.script = [() => ({ inTransaction: true }), () => ({ inTransaction: false })];
     const s2 = new AgentSessions({
       getDriver: () => ({ engine: 'mysql', open: async () => sneaky, introspect: async () => ({ databases: [] }), test: async () => ({ serverVersion: 'x' }) }),
-      resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: 'off' }),
+      resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: { mode: 'verify', checkName: true } }),
     });
     const r2 = await s2.runWrite(env, { statements: plan('UPDATE a SET x = 1 WHERE id = 1', 'UPDATE b SET x = 1 WHERE id = 1'), maxRows: 10 });
     expect(r2).toMatchObject({ open: false, error: { code: 'unexpected_commit' } });
@@ -434,7 +434,7 @@ describe('AgentSessions: limits, pool, database and schema cache', () => {
       introspect: async () => ({ databases: [] }),
       test: async () => ({ serverVersion: 'x' }),
     };
-    const sessions = new AgentSessions({ getDriver: () => driver, resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: 'off' }), scheduler: clock, now: () => clock.now });
+    const sessions = new AgentSessions({ getDriver: () => driver, resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: { mode: 'verify', checkName: true } }), scheduler: clock, now: () => clock.now });
     return { sessions, opened, clock };
   }
 
@@ -505,7 +505,7 @@ describe('AgentSessions: limits, pool, database and schema cache', () => {
       },
       test: async () => ({ serverVersion: 'x' }),
     };
-    const sessions = new AgentSessions({ getDriver: () => driver, resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: 'off' }), scheduler: clock, now: () => clock.now });
+    const sessions = new AgentSessions({ getDriver: () => driver, resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: { mode: 'verify', checkName: true } }), scheduler: clock, now: () => clock.now });
     const burst = Promise.all(Array.from({ length: 40 }, () => sessions.schema(env)));
     await flush();
     gate.open!();
@@ -533,7 +533,7 @@ describe('AgentSessions: limits, pool, database and schema cache', () => {
     session.lastRollbackIncomplete = true;
     const s = new AgentSessions({
       getDriver: () => ({ engine: 'mysql', open: async () => session, introspect: async () => ({ databases: [] }), test: async () => ({ serverVersion: 'x' }) }),
-      resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: 'off' }),
+      resolveConnectParams: async () => ({ host: 'h', port: 1, user: 'u', tls: { mode: 'verify', checkName: true } }),
     });
     const run = await s.runWrite(env, { statements: plan('UPDATE t SET a = 1 WHERE id = 1'), maxRows: 1 });
     expect(await run.rollback()).toEqual({ incomplete: true });

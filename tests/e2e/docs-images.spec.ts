@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import mysql from 'mysql2/promise';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { launch, root, seedUserData, setSql, setTheme, shortTempDir, shots, testDb } from './helpers';
+import { verifiedTls } from '../support/mysql-container';
 
 // The screenshots of docs/images, taken with the English UI (CAIS_LOCALE=en). The other specs pin pt-BR, so these
 // scenes live here instead of flipping the suite. Each test builds one scene from scratch (own userData, own window)
@@ -25,7 +26,7 @@ const sampleTables = ['contacts', 'products', 'tickets', 'customers'];
 async function withSampleDb<T>(fn: (db: mysql.Connection) => Promise<T>): Promise<T> {
   const t = testDb();
   const db = await mysql.createConnection({
-    host: t.host, port: t.port, user: t.user, password: t.password, database: t.database, multipleStatements: true,
+    host: t.host, port: t.port, user: t.user, password: t.password, database: t.database, multipleStatements: true, ...verifiedTls(t),
   });
   try {
     return await fn(db);

@@ -204,7 +204,7 @@ describe('SessionManager.estimate', () => {
     const driver: Driver = { engine: 'mysql', open: async () => session, introspect: async () => ({ databases: [] }), test: async () => ({ serverVersion: 'x' }) };
     const mysql = new SessionManager({
       getEnvironment: () => my,
-      resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: 'off' }),
+      resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: { mode: 'verify', checkName: true } }),
       getDriver: () => driver,
       getDialect,
       estimateEnabled: () => true,

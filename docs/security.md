@@ -37,6 +37,17 @@ An unsandboxed process running as the same system user is not contained by the a
 - **`app.asar` integrity:** Electron only checks asar integrity on macOS and Windows. On Linux that check does not exist; what protects `app.asar` is that the `/opt/Cais` folder belongs to root, which keeps a user process from replacing it.
 - **One instance per user** (`requestSingleInstanceLock`): a second launch focuses the window that already exists.
 
+## MySQL connections
+
+How a connection is protected is part of the environment (it describes the server), is covered by the registry signature, and a change to it revokes agent grants and expires pending requests. The same setting applies to "Test connection", the schema tree, the user's tabs, agents and the control connection that cancels a query.
+
+- **TLS verified is the default.** The certificate is checked against the CA pasted in the environment (and only that one) or, without one, against the public authorities Node ships with plus the system's. TLS 1.2 at least. Nothing is sent before the handshake ends: a server, or something on the way to it, that does not offer TLS, or a certificate that does not check out, receives no user, password or token. There is no unverified TLS and no fallback.
+- **Host name check.** On by default. It can only be turned off with a pasted CA, and is safe only when that CA signs that server alone: with a CA shared by several servers, any of them is accepted. An IP address is checked against the IP addresses of the certificate.
+- **TLS off** is a deliberate choice per environment and needs the server's RSA public key. The password leaves only encrypted with that key: Cais logs in with `caching_sha2_password` alone, never asks the server for its key, and refuses `mysql_native_password`, `sha256_password`, `mysql_clear_password` and any other method, whoever asks. What it does **not** protect: queries and results travel in clear and can be read and altered on the way (agents' reads included), nothing proves who the server is, and the login token of `caching_sha2_password` can be attacked offline by whoever captures it, so a weak password can be recovered.
+- **Google IAM** always uses verified TLS with a pasted CA: the token goes through `mysql_clear_password` inside that channel. Without the CA, Cais asks `gcloud` for no token and does not connect.
+- **Errors never suggest a weaker setting** on their own: no TLS, a certificate that does not check out (renewed, or intercepted) and a name mismatch each have their message, and nothing is accepted with one click.
+- A stored value Cais cannot read counts as absent (verified TLS with public authorities, to be reviewed), never as off.
+
 ## Read-only
 
 Read-only has two layers: an in-app allowlist of what is permitted, which refuses the rest before anything leaves, and the session in `READ ONLY` on the server, reasserted before each statement. The classifier is the most delicate part, because what the app classifies has to be what the server runs. The rules below apply to the user in Read-only and to all agent SQL.
@@ -167,7 +178,7 @@ Both run in the main process from the application menu: there is no IPC channel 
 
 ## Known limits
 
-- **A username-and-password credential connects without TLS.** The password does not go in clear in the handshake, but queries and results do: use a private network or VPN. IAM requires TLS, without verifying the certificate (Cloud SQL uses its own CA), so whoever controls the route to the instance can intercept the token, which is valid for 1 hour.
+- **With TLS off** (only by choice, per environment), queries and results travel in clear and the server is not authenticated: see [MySQL connections](#mysql-connections).
 - **An unsandboxed agent, running as the same user, is not contained by the app.** It can read the Cais data folder (`catalog.json` reveals hosts and users; the passwords in `secrets.json` are encrypted by the vault, whose access macOS protects with a prompt, but that is not a barrier against a determined process; on Linux the keyring hands the secret to any process of the same user over D-Bus, with no prompt at all, so the agent's sandbox matters even more), use the `gcloud` of the user's account (`gcloud sql generate-login-token`) with the `mysql` client, edit `catalog.json`, `settings.json`, `scripts.json` and the Trail, restart Cais or click the interface through system automation. Approval protects against the agent that **uses the command**, not against an agent that ignores the command.
 - **What registry protection and chaining do not catch:** deleting the file of a whole day of the Trail, cutting the end of a file, editing a script (the effect only counts when the user runs it) and restoring an old copy of `seal.json` together with the registry and the `settings.json` from the same time (this requires having read the Cais data folder beforehand; a counter that resists this would need a place the agent cannot write).
 - **A `SQL SECURITY DEFINER` function that already exists in the database** and does administration runs inside a read: the server does not block it. In Cais, use a database user without administration privileges and review the DEFINER routines.

@@ -1,13 +1,13 @@
-import type { Credential, Engine, Environment } from '@shared/model';
+import type { Credential, Engine, Environment, MysqlTls } from '@shared/model';
+import { mysqlTlsOf, tlsProblem } from '@shared/engines';
 import { m, ref } from '@shared/i18n';
 import { CaisError } from '../errors';
-import type { BigqueryConnectParams, ConnectParams, MysqlConnectParams } from '../drivers/types';
+import type { BigqueryConnectParams, ConnectParams, MysqlConnectParams, MysqlConnectTls } from '../drivers/types';
 
 export interface ResolvedCredential {
   user: string;
   password?: string;
   authPlugin?: 'mysql_clear_password';
-  tls: 'off' | 'required';
 }
 
 /** What BigQuery needs from a credential: an access token, and a way to ask for another. */
@@ -49,15 +49,16 @@ export async function resolveCredential(
     if (password === undefined) {
       throw CaisError.of(ref('mainMisc.credentialNoPassword', { name: credential.name }));
     }
-    return { user: credential.username, password, tls: 'off' };
+    return { user: credential.username, password };
   }
   const token = await sources.getToken(credential.account, credential.impersonateServiceAccount);
-  return { user: credential.dbUsername, password: token, authPlugin: 'mysql_clear_password', tls: 'required' };
+  return { user: credential.dbUsername, password: token, authPlugin: 'mysql_clear_password' };
 }
 
 export function toConnectParams(
   target: { host: string; port: number; database?: string },
   resolved: ResolvedCredential,
+  tls: MysqlConnectTls,
 ): MysqlConnectParams {
   return {
     host: target.host,
@@ -66,13 +67,25 @@ export function toConnectParams(
     user: resolved.user,
     ...(resolved.password !== undefined ? { password: resolved.password } : {}),
     ...(resolved.authPlugin ? { authPlugin: resolved.authPlugin } : {}),
-    tls: resolved.tls,
+    tls,
   };
+}
+
+/** The TLS setting a connection uses. Refused before any credential is read or token asked for. */
+function connectTls(setting: MysqlTls | undefined, kind: Credential['kind']): MysqlConnectTls {
+  const t = 'mainMisc.tls';
+  if (tlsProblem(setting, kind)) {
+    const key = kind === 'password' ? (`${t}.cloudSqlNeedsIam` as const) : (`${t}.iamNeedsCa` as const);
+    throw CaisError.of(ref(key), 'tls-setup');
+  }
+  const tls = mysqlTlsOf({ tls: setting });
+  if (tls.mode === 'cloudsql') throw CaisError.of(ref(`${t}.cloudSqlUnavailable`), 'tls-setup');
+  return tls;
 }
 
 /** The environment's own fields that matter to a connection, as the person's form or the catalog gives them. */
 export type ConnectTarget =
-  | { engine: 'mysql'; host: string; port: number; credentialId: string }
+  | { engine: 'mysql'; host: string; port: number; tls?: MysqlTls; credentialId: string }
   | { engine: 'bigquery'; gcpProject: string; maxBytesBilled?: number; credentialId: string };
 
 /**
@@ -99,6 +112,7 @@ export async function connectParamsFor(
     };
     return params;
   }
+  const tls = connectTls(target.tls, credential.kind);
   const resolved = await resolveCredential(credential, deps.sources, 'mysql');
-  return toConnectParams({ host: target.host, port: target.port, database }, resolved);
+  return toConnectParams({ host: target.host, port: target.port, database }, resolved, tls);
 }

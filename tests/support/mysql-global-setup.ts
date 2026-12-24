@@ -12,6 +12,8 @@ export async function setup(): Promise<void> {
     database: container.database,
     name: container.name,
     rootPassword: container.rootPassword,
+    ca: container.ca,
+    publicKey: container.publicKey,
   });
 }
 

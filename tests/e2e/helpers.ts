@@ -15,6 +15,7 @@ export interface TestDb {
   user: string;
   password: string;
   database: string;
+  ca: string;
 }
 
 export const testDb = (): TestDb => JSON.parse(process.env.CAIS_TEST_MYSQL!) as TestDb;
@@ -39,6 +40,8 @@ export function seedUserData(
   const env = (id: string, name: string, production: boolean, port = db.port) => ({
     id, projectId: ids.project, name, engine: 'mysql', host: db.host, port, defaultDatabase: db.database,
     credentialId: ids.credential, production,
+    // the container's certificate names no host
+    tls: { mode: 'verify', ca: db.ca.trim(), checkName: false },
   });
   const environments = [
     env(ids.dev, 'dev', false),

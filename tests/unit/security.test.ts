@@ -498,7 +498,7 @@ function ctlHarness(prepare: (s: CtlSession, n: number) => void = () => undefine
     getDriver: () => driver,
     resolveConnectParams: async () => {
       resolveCalls++;
-      return { host: 'h', port: 1, user: 'u', password: `token-${resolveCalls}`, tls: 'off' };
+      return { host: 'h', port: 1, user: 'u', password: `token-${resolveCalls}`, tls: { mode: 'verify', checkName: true } };
     },
     scheduler: clock,
     now: () => clock.now,
@@ -724,7 +724,7 @@ function makeManager() {
   };
   const manager = new SessionManager({
     getEnvironment: (id) => envs[id],
-    resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: 'off' }),
+    resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: { mode: 'verify', checkName: true } }),
     getDriver: () => driver,
     getDialect,
     emit: () => undefined,

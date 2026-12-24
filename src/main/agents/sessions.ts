@@ -141,6 +141,7 @@ function connectionFailure(error: unknown, environment: Environment): AgentError
       ref('agentsUi.error.connectFailedDetail', { detail: forAgent }),
     );
   }
+  if (error instanceof CaisError && error.code === 'tls-setup') return new AgentError(ref('agentsUi.error.tlsSetup'), 'connection_failed');
   if (error instanceof CaisError) return new AgentError(ref('agentsUi.error.credentialUnavailable'), 'credential_unavailable');
   return new AgentError(ref('agentsUi.error.connectFailed'), 'connection_failed');
 }

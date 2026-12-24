@@ -95,7 +95,7 @@ function makeManager(extra: Partial<SessionDeps> = {}): SessionManager {
   };
   return new SessionManager({
     getEnvironment: (id) => ({ dev, pro })[id as 'dev' | 'pro'],
-    resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: 'off' }),
+    resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: { mode: 'verify', checkName: true } }),
     getDriver: () => driver,
     getDialect: getDialect,
     emit: (s) => events.push(s),
@@ -697,7 +697,7 @@ describe('SessionManager: races with a connect or a statement in flight', () => 
     manager = makeManager({
       resolveConnectParams: async () => {
         await g.wait;
-        return { host: 'h', port: 3306, user: 'u', tls: 'off' };
+        return { host: 'h', port: 3306, user: 'u', tls: { mode: 'verify', checkName: true } };
       },
     });
     const opening = manager.open('t', 'dev');
@@ -722,7 +722,7 @@ describe('SessionManager: races with a connect or a statement in flight', () => 
           first = false;
           await g.wait;
         }
-        return { host: 'h', port: 3306, user: 'u', tls: 'off' };
+        return { host: 'h', port: 3306, user: 'u', tls: { mode: 'verify', checkName: true } };
       },
     });
     const opening = manager.open('t', 'dev');
