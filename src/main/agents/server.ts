@@ -62,6 +62,8 @@ export interface ServerDeps {
 }
 
 const MAX_CONNECTIONS = 32;
+/** Requests waiting on one connection (the CLI sends one per connection): past this it is dropped. */
+const MAX_QUEUED_REQUESTS = 32;
 /** A connection that sends nothing for this long is dropped (the CLI sends its message at once). */
 const IDLE_TIMEOUT_MS = 5_000;
 
@@ -174,7 +176,7 @@ export class AgentServer {
     this.connections.add(socket);
     const abort = new AbortController();
     let buffer = '';
-    let bytes = 0;
+    let queued = 0;
     let chain: Promise<void> = Promise.resolve();
     socket.setEncoding('utf8');
     socket.setTimeout(IDLE_TIMEOUT_MS);
@@ -184,32 +186,37 @@ export class AgentServer {
       abort.abort();
     });
     socket.on('error', () => socket.destroy());
+    // the last answer: what is still queued does not run and nothing more is read
+    const drop = (code: string, message: string): void => {
+      abort.abort();
+      buffer = '';
+      const reply = { id: null, ok: false, protocol: AGENT_PROTOCOL, error: { code, message } };
+      socket.end(JSON.stringify(reply) + '\n', () => socket.destroy());
+    };
     socket.on('data', (chunk: string) => {
-      bytes += Buffer.byteLength(chunk, 'utf8');
+      if (abort.signal.aborted) return;
       buffer += chunk;
-      let newline = buffer.indexOf('\n');
-      while (newline !== -1) {
-        const line = buffer.slice(0, newline);
-        buffer = buffer.slice(newline + 1);
-        bytes = Buffer.byteLength(buffer, 'utf8');
-        if (Buffer.byteLength(line, 'utf8') > MAX_MESSAGE_BYTES) return this.tooLarge(socket);
+      let from = 0;
+      for (let newline = buffer.indexOf('\n'); newline !== -1; newline = buffer.indexOf('\n', from)) {
+        const line = buffer.slice(from, newline);
+        from = newline + 1;
+        if (Buffer.byteLength(line, 'utf8') > MAX_MESSAGE_BYTES) return drop('message_too_large', 'The message is over 1 MB.');
+        if (++queued > MAX_QUEUED_REQUESTS) return drop('too_many_requests', 'Too many requests on one connection. Send one at a time.');
         // requests on one connection run in order; the idle timeout is off while one is being served
         socket.setTimeout(0);
         chain = chain.then(async () => {
+          if (abort.signal.aborted) return; // the client is gone: nothing it had queued runs
           const reply = await this.handleLine(line, abort.signal);
-          if (!socket.destroyed) socket.write(JSON.stringify(reply) + '\n');
-          socket.setTimeout(IDLE_TIMEOUT_MS);
+          queued--;
+          if (abort.signal.aborted || socket.destroyed) return;
+          socket.write(JSON.stringify(reply) + '\n');
+          // only an idle connection is timed: the next queued request may run for a long time
+          if (queued === 0) socket.setTimeout(IDLE_TIMEOUT_MS);
         });
-        newline = buffer.indexOf('\n');
       }
-      if (bytes > MAX_MESSAGE_BYTES) this.tooLarge(socket);
+      buffer = buffer.slice(from);
+      if (Buffer.byteLength(buffer, 'utf8') > MAX_MESSAGE_BYTES) drop('message_too_large', 'The message is over 1 MB.');
     });
-  }
-
-  // Replies to the CLI are agent-facing: their text is fixed English whatever the app locale.
-  private tooLarge(socket: net.Socket): void {
-    const reply = { id: null, ok: false, protocol: AGENT_PROTOCOL, error: { code: 'message_too_large', message: 'The message is over 1 MB.' } };
-    socket.end(JSON.stringify(reply) + '\n');
   }
 
   private async handleLine(line: string, signal: AbortSignal): Promise<Record<string, unknown>> {

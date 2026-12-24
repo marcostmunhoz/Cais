@@ -171,6 +171,7 @@ The main process reclassifies each statement with the dialect; nothing the clien
 | SQL above 100 KB | `sql_too_large` |
 | Repeated script name in the project (case-insensitive) | `duplicate_name` |
 | CLI and app on different protocol versions | `protocol_mismatch` |
+| More than 32 requests waiting on one socket connection (the connection is closed) | `too_many_requests` |
 
 An emoji with a joiner (ZWJ) or a variation selector also falls under `hidden_text`: use `CHAR()` or `X'…'` to write those values.
 
@@ -213,6 +214,7 @@ An environment with `engine: "bigquery"` is read-only in this version. `cais llm
 | SQL | 100 KB |
 | Large read on BigQuery | Estimated above 10 GiB (`AGENT_BYTES_APPROVAL`, fixed) or the environment limit, whichever is smaller: waits for the user. The job carries `maximumBytesBilled` of 10 GiB, of the environment limit (if smaller) or of the approved value |
 | Pending requests | 20, each expires in 10 minutes |
+| Requests waiting or running on one socket connection | 32 (the CLI sends one per connection) |
 | Commit decision | Automatic rollback in 2 minutes |
 | Read grant | 15 minutes |
 | Auto-commit | 1,000 affected rows per request and 5,000 in 15 minutes per environment |

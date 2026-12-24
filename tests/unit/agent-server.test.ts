@@ -310,3 +310,75 @@ describe('connection hygiene', () => {
     expect(((await send(m.socketPath, 'hello', {})) as any).kind).toBe('ok');
   });
 });
+
+describe('AgentServer: requests queued on one connection', () => {
+  const line = (id: number, method: string, params: Record<string, unknown> = {}) => JSON.stringify({ id, method, params }) + '\n';
+  const read = (id: number) => line(id, 'query', { env: 'api/dev', sql: 'SELECT 1' });
+  const connect = async (path: string): Promise<net.Socket> => {
+    const socket = net.connect(path);
+    socket.setEncoding('utf8');
+    socket.on('error', () => undefined);
+    await new Promise<void>((r) => socket.once('connect', () => r()));
+    return socket;
+  };
+  /** Makes every read wait until `release()`. */
+  const gateReads = (h: ReturnType<typeof start>) => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    h.executor.readOutcome = async () => {
+      await gate;
+      return { results: [] };
+    };
+    return release;
+  };
+
+  it('drops the connection at the 33rd waiting request', async () => {
+    const h = start();
+    await h.server.start();
+    const out = await raw(h.socketPath, Array.from({ length: 33 }, (_, i) => read(i)).join(''));
+    expect(out.reply).toEqual({
+      id: null, ok: false, protocol: 1,
+      error: { code: 'too_many_requests', message: 'Too many requests on one connection. Send one at a time.' },
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(h.executor.reads).toHaveLength(0); // what was queued did not run
+  });
+
+  it('runs nothing that was still queued when the client disconnected', async () => {
+    const h = start();
+    await h.server.start();
+    const release = gateReads(h);
+    const socket = await connect(h.socketPath);
+    socket.write(read(1) + read(2) + read(3));
+    await expect.poll(() => h.executor.reads.length).toBe(1);
+    socket.destroy();
+    await expect.poll(() => (h.server as unknown as { connections: Set<net.Socket> }).connections.size).toBe(0);
+    release();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(h.executor.reads).toHaveLength(1);
+  });
+
+  it('a huge burst of tiny lines is dropped at once', async () => {
+    const h = start();
+    await h.server.start();
+    const t0 = Date.now();
+    const out = await raw(h.socketPath, '{}\n'.repeat(200_000));
+    expect(out.reply?.error.code ?? (out.closed && 'closed')).toMatch(/too_many_requests|closed/);
+    await send(h.socketPath, 'hello', {});
+    expect(Date.now() - t0).toBeLessThan(3000);
+  });
+
+  it('the idle timeout does not cut a connection with a request still queued', async () => {
+    const h = start();
+    await h.server.start();
+    const release = gateReads(h);
+    const socket = await connect(h.socketPath);
+    let replies = '';
+    socket.on('data', (c: string) => (replies += c));
+    socket.write(line(1, 'hello') + read(2));
+    await new Promise((r) => setTimeout(r, 5500)); // past the 5 s idle timeout
+    release();
+    await expect.poll(() => replies.split('\n').filter(Boolean).length).toBe(2);
+    socket.destroy();
+  }, 12_000);
+});
