@@ -44,6 +44,7 @@ What is outside the current version, what each item requires, and what is still 
 | Item | What it requires |
 |---|---|
 | **Developer ID and notarization** | An Apple Developer account, the Developer ID certificate and an app-specific password stored as repository secrets, and a `notarytool` step in `release.yml`. Until then, the dmg carries only the ad-hoc signature and the first launch requires allowing the app by hand (README). |
+| **Hardened runtime** | Signing with `--options runtime` and the entitlements Electron needs, so another process of the same user cannot inject code. It needs a Mac to check that the signed app opens, that the Keychain prompt behaves and that injection is in fact blocked; CI only verifies the signature. |
 | **macOS x64 (Intel)** | The macOS builds are arm64 only. It comes in if someone uses an Intel Mac, and it doubles the cost of macOS minutes in the release. |
 
 ## Linux outside the current choice
@@ -60,6 +61,7 @@ Open checks that need a resource the tests do not have. None of them is covered 
 
 | What | What is checked, and what changes |
 |---|---|
+| **Automatic certificate on a real Cloud SQL instance** | The tests use a fake Admin API. To check: that the Cloud SQL Instance User role is enough to read `connectSettings`, that the answer has the fields Cais reads, and, on an instance with a shared CA, that the server certificate is for one of the returned names. If the role is not enough, the message already says to paste the CA, and the documented permission changes. |
 | **Routine inside a view** | Whether the dry run lists in `referencedRoutines` a function called only in a view's definition. The live suite checks one level, with `CAIS_BQ_LIVE_ROUTINE` and `CAIS_BQ_LIVE_VIEW` (AGENTS.md); a view over that view is checked by hand: create the view and run the dry run through `jobs.insert`. If it is not listed, a remote function behind a view reaches an agent without approval: see [security.md](security.md#bigquery-read-only). |
 | **`maximumBytesBilled` with a slot reservation** | In a project with a reservation, whether the server accepts, ignores or refuses the field. If it refuses, an empty limit on the environment turns it off; if it ignores it, the ceiling only applies under on-demand pricing and the text should say so. |
 | **`EXTERNAL_QUERY` in a read-only transaction** | With a disposable connection to a Cloud SQL instance, whether a write inside the external query is blocked. Until this is checked, it stays refused for everyone. |

@@ -20,6 +20,22 @@ export const en: Shape<typeof ptBR> = {
   projectHasEnvironments: (p) => `The project still has environments: ${p.names}. Delete the environments first.`,
   projectHasScripts: (p) => `The project has ${f.count(p.count, { one: 'script', other: 'scripts' })}.`,
   hostRequired: 'Enter the host.',
+  tls: {
+    iamOff: 'With Google IAM, TLS cannot be off.',
+    iamNeedsCa: 'With Google IAM, paste the server’s CA or use the automatic certificate.',
+    cloudSqlNeedsIam: 'The automatic certificate only works with a Google IAM credential.',
+    cloudSqlInvalid: 'Enter the Google Cloud project and the instance name.',
+    instanceInvalid:
+      'Use only the instance name, without project and region: lower-case letters, digits and hyphens, starting with a letter.',
+    caInvalid: 'The server CA must be one or more PEM certificates, and nothing else.',
+    keyInvalid: 'The server public key must be a PEM RSA key of at least 2048 bits.',
+    privateKey: 'This is a private key. Paste only the certificate or the public key.',
+    tooLong: 'The PEM text is larger than 64 KB.',
+    nameCheckNeedsCa: 'To skip the host name check, provide the server’s CA.',
+    credentialKind: (p) => `The TLS of these environments does not work with the other credential type: ${p.names}. Adjust their TLS first.`,
+    review: (p) =>
+      `MySQL connections now verify TLS. Without this setting, an environment only connects if the server’s certificate comes from a public authority (with Google IAM, it does not connect). Open in the Registry, check TLS and save: ${p.names}.`,
+  },
   gcpProjectRequired: 'Enter the Google Cloud project.',
   gcpProjectInvalid:
     'The Google Cloud project is not a valid id: 6 to 30 characters, lower-case letters, digits and hyphens, starting with a letter (a domain project is written domain.com:project).',

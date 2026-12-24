@@ -9,6 +9,18 @@ export const en: Shape<typeof ptBR> = {
   blockedCredentialTest:
     'This credential is used by a blocked environment (changed outside Cais or not reviewed yet). Review and save the environment before testing.',
   trail: {
+    changeTls: (p) => `TLS: ${p.from} → ${p.to}`,
+    tls: {
+      unset: 'not set',
+      off: 'off',
+      publicRoots: 'verified, public authorities',
+      ownCa: 'verified, own CA',
+      ownCaNoName: 'verified, own CA, name not checked',
+      cloudSql: (p) => `automatic (${p.project}/${p.instance})`,
+      replaced: 'TLS: certificate or key replaced',
+    },
+    changeSqlModeOff: (p) => `turned off in sql_mode: ${p.from} → ${p.to}`,
+    sqlModeNone: 'nothing',
     environmentCopied: (p) => `Environment created (copy of ${p.source}); agent access: ${p.level}.`,
     projectRenamed: (p) => `Project renamed: ${p.from} → ${p.to}.`,
     environmentCreated: (p) => `Environment created; agent access: ${p.level}.`,

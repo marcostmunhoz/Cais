@@ -1,6 +1,6 @@
 # Agent access
 
-AI agents with a shell (Claude Code and others) query data and, with the user's approval, fix it through the `cais llm` command. The model is simple: **the agent asks, the user decides in Cais**. Cais keeps the credentials and never hands the command a password, token, host or credential id. What the agent's own SQL returns (`CURRENT_USER()`, `@@hostname`, `SHOW PROCESSLIST`, `enum` values in the schema) is queried data like any other and is not hidden.
+AI agents with a shell (Claude Code and others) query data and, with the user's approval, fix it through the `cais llm` command. The model is simple: **the agent asks, the user decides in Cais**. Cais keeps the credentials and never hands the command a password, token, host or credential id, nor, for an environment with the automatic certificate, its Google Cloud project or instance. What the agent's own SQL returns (`CURRENT_USER()`, `@@hostname`, `SHOW PROCESSLIST`, `enum` values in the schema) is queried data like any other and is not hidden.
 
 The security model behind this, with its known limits, is in [security.md](security.md).
 
@@ -108,7 +108,7 @@ pending_approval ──▶ rejected | expired
 - A pending request expires in **10 minutes**. With more than **20** pending, the next one is refused (`queue_full`).
 - A write runs all its statements in one transaction, on the agent's own connection (never in the user's tabs), and stops at the first error, with rollback. With no error and an open transaction, it becomes `awaiting_commit`: the user sees the affected rows per statement and chooses **Commit** or **Rollback**. Rollback is the default and is **automatic after 2 minutes**, so as not to hold locks.
 - `commit_unknown` means the connection dropped after the Commit was sent: check the database before repeating.
-- Editing or deleting an environment (host, port, credential, default database, production, name or Cais project; on BigQuery, also the Google Cloud project and the byte limit) or the credential it uses revokes its grants, expires the pending requests ("The environment changed.") and closes the agents' connections to it.
+- Editing or deleting an environment (host, port, TLS, `sql_mode` flags, credential, default database, production, name or Cais project; on BigQuery, also the Google Cloud project and the byte limit) or the credential it uses revokes its grants, expires the pending requests ("The environment changed.") and closes the agents' connections to it.
 
 ## Levels per environment
 
@@ -161,7 +161,7 @@ The main process reclassifies each statement with the dialect; nothing the clien
 | DDL, statement with implicit commit, transaction control (`BEGIN`, `COMMIT`, `ROLLBACK`, `SET autocommit`...) | `ddl_or_transaction` |
 | In a write, anything besides `INSERT`, `REPLACE`, `UPDATE`, `DELETE` and safe reads (`CALL`, `LOAD`, `SELECT … FOR UPDATE`, `INTO OUTFILE`, `KILL`, `DO`...) | `command_not_allowed` |
 | Executable comment (`/*! … */`, `/*M! … */`); on BigQuery, the `#legacySQL` or `#standardSQL` directive when it reaches the policy | `executable_comment` |
-| `GET_LOCK`, `RELEASE_LOCK`, `RELEASE_ALL_LOCKS`, `SLEEP`, `BENCHMARK`, `LOAD_FILE`, functions that change server state, `SET_VAR` and `MAX_EXECUTION_TIME` hints; on BigQuery, `EXTERNAL_QUERY` and `OBJ.*` | `function_not_allowed` |
+| `GET_LOCK`, `RELEASE_LOCK`, `RELEASE_ALL_LOCKS`, `SLEEP`, `BENCHMARK`, `LOAD_FILE`, functions that change server state, `SET_VAR` and `MAX_EXECUTION_TIME` hints; on BigQuery, `EXTERNAL_QUERY`, `OBJ.*`, `SESSION_USER()`, `@@project_id`, `@@dataset_project_id` and `@@reservation` | `function_not_allowed` |
 | Write to `mysql`, `performance_schema`, `sys` or `information_schema`; read of the `mysql` schema or `SHOW CREATE USER`; on BigQuery, write to `INFORMATION_SCHEMA` and read of `INFORMATION_SCHEMA.JOBS*` and `SESSIONS*` | `system_schema` |
 | SQL with an invisible character, a text-direction character, a space other than the plain space, a line break other than `\n` (lone CR, U+2028, VT, FF) or a control character | `hidden_text` |
 | Text that the server and the review would read differently: a non-ASCII character outside strings, backtick names and comments; a non-ASCII variable or function name; a comment with another `/*` inside; `--` without a space right after; a quoted variable (`@'x'`); on BigQuery, also a triple-quoted string, a raw string with a backslash (write `'\\d+'` instead of `r'\d+'`), a bytes string, an `x` letter stuck to a string, a backtick name with a backslash, `--` without a space after, a quoted parameter and the `#legacySQL` or `#standardSQL` directive | `ambiguous_text` |
@@ -171,6 +171,7 @@ The main process reclassifies each statement with the dialect; nothing the clien
 | SQL above 100 KB | `sql_too_large` |
 | Repeated script name in the project (case-insensitive) | `duplicate_name` |
 | CLI and app on different protocol versions | `protocol_mismatch` |
+| More than 32 requests waiting on one socket connection (the connection is closed) | `too_many_requests` |
 
 An emoji with a joiner (ZWJ) or a variation selector also falls under `hidden_text`: use `CHAR()` or `X'…'` to write those values.
 
@@ -187,14 +188,14 @@ A script created by an agent follows the same rules as a request with `--write` 
 
 ## BigQuery
 
-An environment with `engine: "bigquery"` is read-only in this version. `cais llm envs` shows `default_database` as the default dataset and never the Google Cloud project. `schema` lists datasets and tables; with `--database`, the columns with their full type. `--database` in `query` is the request's default dataset.
+An environment with `engine: "bigquery"` is read-only in this version. `cais llm envs` shows `default_database` as the default dataset and never the Google Cloud project. Cais does not show the project or the account in its own output or errors, and refuses `SESSION_USER()` and `@@project_id`; metadata the agent queries (`INFORMATION_SCHEMA`, `__TABLES__`) may contain them. `schema` lists datasets and tables; with `--database`, the columns with their full type. `--database` in `query` is the request's default dataset.
 
 - **`--write`:** refused with `engine_read_only` (exit 2), on any BigQuery environment.
 - **Dry run before deciding:** each statement goes through a dry run on the server (`jobs.insert` with `dryRun`), which gives the statement type, the estimated bytes and the routines used. A statement that the server reads as anything other than `SELECT` is refused (`writes_in_read`), even if the app's classifier let it through. A dry run that fails (table that does not exist, permission, timeout) decides nothing: the request goes on and the error comes at execution. If the execution's dry run finds a routine that nobody approved, the statement does not run (`routine_not_approved`; ask again).
 - **Large read:** with more than **10 GiB** estimated (fixed, summing the request's statements) the request waits for the user's approval, even at *Reads allowed*, under the 15-minute grant and in an environment with no limit. The same applies above the environment limit, when that limit is below 10 GiB. `approval_reason` carries the estimate, the modal shows each statement's estimate, and the request needs `--reason`. The 15-minute grant still applies to small reads.
 - **Job cap:** the agent's job runs with `maximumBytesBilled` of 10 GiB, or of the environment limit when it is smaller; a request the user approved because of the bytes raises the cap to the approved estimate rounded up to GiB. A dry run that failed gives no estimate, and the job stays at the smaller cap. Never without a cap. When running, Cais repeats the dry run: if the estimate went past the cap, the statement does not run and the request fails with `bytes_over_approved`, with no charge.
 - **Also wait for the user (`approval_reason`):** any routine the server's dry run points out (a function defined in the project; the routine called inside a view should appear, but this has not yet been checked against the real server, see the limit in [security.md](security.md#bigquery-read-only); it can be remote and run code outside BigQuery; the reason cites `dataset.routine`, without the project), a call to a project-defined function that the classifier sees, an unqualified function that is not native to GoogleSQL (a name not reviewed, maybe a new built-in that calls outside BigQuery) and the generative AI and model ones (`ML.*`, `AI.*`), which cost beyond the bytes read.
-- **Refused:** `INFORMATION_SCHEMA.JOBS*` and `SESSIONS*`, which show the SQL of other people in the project (`system_schema`); `EXTERNAL_QUERY` and `OBJ.*` (`function_not_allowed`: `OBJ.GET_ACCESS_URL` hands over a signed URL, which works as a credential); a chained call such as `(x).f()` or `(x).(ds.f)()` (`ambiguous_text`: the review cannot see which function runs); `#legacySQL` and `#standardSQL` (`ambiguous_text`, or `executable_comment` when it reaches the policy); triple-quoted strings and a comment with `/*` inside (`ambiguous_text`); hidden characters (`hidden_text`). The rest of what is not a query falls under the usual refusals (`writes_in_read`, `ddl_or_transaction`). An agent that reads a BigQuery environment gets, in the output, the fields `bytes_estimated`, `bytes_processed` and `bytes_billed` per statement (see [Output](#output)). The refusal reasons are in fixed English, as with MySQL.
+- **Refused:** `INFORMATION_SCHEMA.JOBS*` and `SESSIONS*`, which show the SQL of other people in the project (`system_schema`); `EXTERNAL_QUERY` and `OBJ.*` (`function_not_allowed`: `OBJ.GET_ACCESS_URL` hands over a signed URL, which works as a credential); `SESSION_USER()` (the account e-mail) and `@@project_id`, `@@dataset_project_id`, `@@reservation` (the project), also `function_not_allowed` (`@@current_job_id`, `@@last_job_id` and `@@session_id` are allowed); a chained call such as `(x).f()` or `(x).(ds.f)()` (`ambiguous_text`: the review cannot see which function runs); `#legacySQL` and `#standardSQL` (`ambiguous_text`, or `executable_comment` when it reaches the policy); triple-quoted strings and a comment with `/*` inside (`ambiguous_text`); hidden characters (`hidden_text`). The rest of what is not a query falls under the usual refusals (`writes_in_read`, `ddl_or_transaction`). An agent that reads a BigQuery environment gets, in the output, the fields `bytes_estimated`, `bytes_processed` and `bytes_billed` per statement (see [Output](#output)). The refusal reasons are in fixed English, as with MySQL.
 - **Redaction:** errors and texts that go to the agent come out without the project id (`<project>`) and without account or service account emails (`<account>`). The server's text, which may cite row values, only arrives with "The agent can see the result".
 - **Output:** on BigQuery, each item of `results` also carries `bytes_estimated`, `bytes_processed` and `bytes_billed`. With the result withheld, only counts. The MySQL output does not have these fields.
 - **Limits:** `jobTimeoutMs` of 30 s and a cut at 35 s by `jobs.cancel`, 60 s per request, `--max-rows` as in MySQL. The job carries the label `cais: agent`.
@@ -213,12 +214,13 @@ An environment with `engine: "bigquery"` is read-only in this version. `cais llm
 | SQL | 100 KB |
 | Large read on BigQuery | Estimated above 10 GiB (`AGENT_BYTES_APPROVAL`, fixed) or the environment limit, whichever is smaller: waits for the user. The job carries `maximumBytesBilled` of 10 GiB, of the environment limit (if smaller) or of the approved value |
 | Pending requests | 20, each expires in 10 minutes |
+| Requests waiting or running on one socket connection | 32 (the CLI sends one per connection) |
 | Commit decision | Automatic rollback in 2 minutes |
 | Read grant | 15 minutes |
 | Auto-commit | 1,000 affected rows per request and 5,000 in 15 minutes per environment |
 | Requests remembered for `status` | The 100 most recent, in memory |
 
-Each agent session speaks only utf8mb4, with `sql_mode` without `NO_BACKSLASH_ESCAPES` and `ANSI_QUOTES`, and restates this (along with the mode) before each statement. A stuck query does not block the next ones in the same environment.
+Each agent session speaks only utf8mb4, with `sql_mode` without `NO_BACKSLASH_ESCAPES` and `ANSI_QUOTES`, and restates this (along with the mode) before each statement. A session may also run with `sql_mode` flags the user turned off for the environment (only `ONLY_FULL_GROUP_BY`: a column outside `GROUP BY` then takes its value from any row of the group). A stuck query does not block the next ones in the same environment.
 
 ## Exit codes
 

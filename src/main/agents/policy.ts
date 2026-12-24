@@ -68,6 +68,7 @@ export const MESSAGES = {
   executableComment: 'Agents do not use executable comments (/*! … */ or /*M! … */): the server may run something other than what the user sees.',
   functionNotAllowed: (name: string): string =>
     `The function ${name} is not allowed for agents (named lock, wait, server file or server state).`,
+  variableNotAllowed: (name: string): string => `The system variable @@${name.toLowerCase()} is not allowed for agents: it shows the Google Cloud project.`,
   legacyDirective:
     'Agents do not use the #legacySQL and #standardSQL directives: they change the language the server reads the statement in, and the user reviews something else.',
   externalQuery: 'The EXTERNAL_QUERY function is not allowed for agents: it runs a query on another database.',
@@ -107,7 +108,13 @@ export function decide(input: DecideInput): Decision {
   }
   for (const s of statements) {
     const denied = s.c.serverStateFunction ?? s.c.functions?.find((f) => deniedFunctions.has(f) || deniedFunctions.has(f.replace(/^SAFE\./, '')));
-    if (denied) return { action: 'refuse', code: 'function_not_allowed', message: MESSAGES.functionNotAllowed(denied.replace(/^#NON_ASCII:/, '')) };
+    if (denied) {
+      const refusal = rules.messages.functionNotAllowed ?? MESSAGES.functionNotAllowed;
+      return { action: 'refuse', code: 'function_not_allowed', message: refusal(denied.replace(/^#NON_ASCII:/, '')) };
+    }
+    // `@@name.field` reads `@@name`
+    const variable = s.c.systemVariables?.map((v) => v.split('.')[0]!).find((v) => rules.deniedVariables?.includes(v));
+    if (variable) return { action: 'refuse', code: 'function_not_allowed', message: MESSAGES.variableNotAllowed(variable) };
     if (s.c.setVarHint) return { action: 'refuse', code: 'function_not_allowed', message: MESSAGES.hint };
   }
   // `#legacySQL` is a comment the server obeys: what the person reviews is not what it runs

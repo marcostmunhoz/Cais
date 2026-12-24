@@ -128,6 +128,8 @@ export interface AppState {
   closeTx: { tabId: string } | null;
   quit: PendingTransaction[] | null;
   notices: string[];
+  /** The person closed the notice about environments without TLS (it comes back at the next start). */
+  tlsReviewDismissed: boolean;
   toast: { id: number; message: string; kind: 'error' | 'info' } | null;
 }
 
@@ -161,6 +163,7 @@ const initial: AppState = {
   closeTx: null,
   quit: null,
   notices: [],
+  tlsReviewDismissed: false,
   toast: null,
 };
 

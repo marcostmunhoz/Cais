@@ -23,6 +23,7 @@ import type { AuditEntry } from './agents/audit';
 import { AgentBroker } from './agents/broker';
 import { AgentServer, socketPathFor } from './agents/server';
 import { AgentSessions, realScheduler } from './agents/sessions';
+import { CloudSqlCaProvider } from './auth/cloudsql-ca';
 import { connectParamsFor, type CredentialSources } from './auth/credentials';
 import { installCli } from './cli-install';
 import { installSkill, resolveSkillsDir } from './skill-install';
@@ -363,12 +364,27 @@ async function bootstrap(): Promise<void> {
     log,
   });
 
+  // Test hook (unpackaged app only): CAIS_SQLADMIN_URL points the Cloud SQL Admin API at a local fake. The e2e never
+  // reaches Google: without the hook the request fails at once.
+  const sqlAdminUrl = !app.isPackaged && process.env.CAIS_SQLADMIN_URL ? process.env.CAIS_SQLADMIN_URL : undefined;
   // Test hook (unpackaged app only): the BigQuery token is a fixed fake, and the REST address may be a local fake server.
   // The e2e never runs gcloud for BigQuery either.
+  const accessToken: NonNullable<CredentialSources['getAccessToken']> = (account, sa, opts) =>
+    e2e ? Promise.resolve('cais-test-access-token') : gcloud.getAccessToken(account, sa, opts);
+  const cloudSqlCas = new CloudSqlCaProvider({
+    dir: userData,
+    seal,
+    fetch: e2e && !sqlAdminUrl ? () => Promise.reject(new Error('offline under test')) : (url, init) => net.fetch(url, init),
+    getAccessToken: accessToken,
+    ...(sqlAdminUrl ? { baseUrl: sqlAdminUrl } : {}),
+    log,
+  });
+
   const sources: CredentialSources = {
+    cloudSqlCas,
     getPassword: (id) => store.getPassword(id),
     getToken: (account, sa) => gcloud.getToken(account, sa),
-    getAccessToken: (account, sa, opts) => (e2e ? Promise.resolve('cais-test-access-token') : gcloud.getAccessToken(account, sa, opts)),
+    getAccessToken: accessToken,
   };
   configureDrivers({
     bigquery: {
@@ -425,7 +441,11 @@ async function bootstrap(): Promise<void> {
       get: (id) => scripts.get(id),
       save: (input, by) => scripts.save(input, by),
     },
-    executor: new AgentSessions({ getDriver, resolveConnectParams: (environment) => resolveParams(environment, 'agent') }),
+    executor: new AgentSessions({
+      getDriver,
+      resolveConnectParams: (environment) => resolveParams(environment, 'agent'),
+      getCredential: (id) => store.getCredential(id),
+    }),
     audit,
     getDialect,
     onChange: () => pushAgents(),
@@ -517,6 +537,7 @@ async function bootstrap(): Promise<void> {
     // the e2e never runs gcloud: the registry offers a fixed account
     ...(e2e ? { listGcloudAccounts: async () => [{ account: 'ana@exemplo.com', status: 'ACTIVE' }] } : {}),
     getAccessToken: sources.getAccessToken,
+    cloudSqlCas,
     sessions,
     isMainWindow: (contents) => mainWindow !== null && contents === mainWindow.webContents,
     afterSessionClose: () => {

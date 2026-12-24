@@ -1,6 +1,7 @@
 // What each engine can do, for both sides: the renderer needs it too and cannot see the driver. Pure TypeScript.
 
-import type { BigqueryEnvironment, Engine, MysqlEnvironment, SessionMode } from './model';
+import { canonical } from './canonical';
+import { SQL_MODE_FLAGS, type BigqueryEnvironment, type Credential, type Engine, type MysqlEnvironment, type MysqlTls, type SessionMode, type SqlModeFlag } from './model';
 
 export interface EngineCapabilities {
   /**
@@ -16,10 +17,12 @@ export interface EngineCapabilities {
   dryRun?: boolean;
   /** The editor checks the syntax of a statement while it is typed, with a grammar of its own (no server involved). */
   syntaxCheck?: boolean;
+  /** The sql_mode flags an environment may turn off for its sessions. Absent: the engine has no sql_mode. */
+  sqlModeFlags?: readonly SqlModeFlag[];
 }
 
 const CAPABILITIES: Record<Engine, EngineCapabilities> = {
-  mysql: { modes: ['read-only', 'transaction', 'autocommit'], gridEdit: true, lazyColumns: false, dryRun: false, syntaxCheck: true },
+  mysql: { modes: ['read-only', 'transaction', 'autocommit'], gridEdit: true, lazyColumns: false, dryRun: false, syntaxCheck: true, sqlModeFlags: SQL_MODE_FLAGS },
   // BigQuery only reads in this version: no transactions, no auto-commit, no editing in the grid
   bigquery: { modes: ['read-only'], gridEdit: false, lazyColumns: true, dryRun: true, syntaxCheck: false },
 };
@@ -46,7 +49,7 @@ export function initialModeFor(caps: EngineCapabilities, production: boolean): S
 
 /** What an environment needs to tell where it connects to (MySQL without `engine` is what older callers pass). */
 export type ConnectionTarget =
-  | (Pick<MysqlEnvironment, 'host' | 'port' | 'credentialId'> & { engine?: 'mysql' })
+  | (Pick<MysqlEnvironment, 'host' | 'port' | 'credentialId' | 'tls' | 'sqlModeOff'> & { engine?: 'mysql' })
   | Pick<BigqueryEnvironment, 'engine' | 'gcpProject' | 'maxBytesBilled' | 'credentialId'>;
 
 /**
@@ -56,7 +59,48 @@ export type ConnectionTarget =
  */
 export function connectionTargetKey(env: ConnectionTarget): string {
   if (env.engine === 'bigquery') return JSON.stringify(['bigquery', env.gcpProject, env.maxBytesBilled ?? null, env.credentialId]);
-  return JSON.stringify([env.host, env.port, env.credentialId]);
+  return canonical({
+    host: env.host,
+    port: env.port,
+    credentialId: env.credentialId,
+    tls: env.tls ? normalizeTls(env.tls) : undefined,
+    sqlModeOff: env.sqlModeOff?.length ? [...new Set(env.sqlModeOff)].sort() : undefined,
+  });
+}
+
+/** PEM text as it is stored and compared: LF line endings, no surrounding blanks, no NUL (MySQL's own ca.pem ends with one). */
+export function normalizePem(text: string): string {
+  return text.replace(/\r\n?/g, '\n').replaceAll('\0', '').trim();
+}
+
+/** The setting with its fields in their stored form; an empty CA is no CA. */
+export function normalizeTls(tls: MysqlTls): MysqlTls {
+  if (tls.mode === 'cloudsql') return { mode: 'cloudsql', project: tls.project.trim(), instance: tls.instance.trim() };
+  if (tls.mode === 'off') return { mode: 'off', serverPublicKey: normalizePem(tls.serverPublicKey) };
+  const ca = normalizePem(tls.ca ?? '');
+  return { mode: 'verify', ...(ca ? { ca } : {}), checkName: tls.checkName };
+}
+
+/** The setting that counts: an environment saved before it existed is verified against the public roots. */
+export function mysqlTlsOf(env: { tls?: MysqlTls }): MysqlTls {
+  return env.tls ?? { mode: 'verify', checkName: true };
+}
+
+/** Why a TLS setting cannot go with a kind of credential. */
+export type TlsProblem = 'iam-unset' | 'iam-off' | 'iam-needs-ca' | 'password-cloudsql';
+
+export function tlsProblem(tls: MysqlTls | undefined, kind: Credential['kind']): TlsProblem | undefined {
+  if (kind === 'password') return tls?.mode === 'cloudsql' ? 'password-cloudsql' : undefined;
+  // the IAM token goes in clear inside the channel: only a verified one, against a CA that was chosen
+  if (!tls) return 'iam-unset';
+  if (tls.mode === 'off') return 'iam-off';
+  if (tls.mode === 'verify' && !tls.ca) return 'iam-needs-ca';
+  return undefined;
+}
+
+/** A Cloud SQL instance name: lower-case letters, digits and hyphens, starting with a letter, up to 98 characters. */
+export function isCloudSqlInstanceName(value: string): boolean {
+  return /^[a-z](?:[a-z0-9-]{0,96}[a-z0-9])?$/.test(value);
 }
 
 export function sameTarget(a: ConnectionTarget, b: ConnectionTarget): boolean {

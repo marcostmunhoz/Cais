@@ -51,6 +51,7 @@ export function SessionBar({ tabId, platform }: { tabId: string; platform: strin
   // "database" or "dataset": the engine's own word
   const term = getDialect(env.engine).databaseTerm;
   const dirty = !!script && isScriptDirty(tab.sql, script);
+  const sqlModeOff = env.engine === 'mysql' && env.sqlModeOff?.length ? t.sqlModeOff({ flags: env.sqlModeOff.join(', ') }) : null;
 
   return (
     <>
@@ -62,7 +63,7 @@ export function SessionBar({ tabId, platform }: { tabId: string; platform: strin
           className="conn-chip"
           data-testid="conn-chip"
           data-status={view.status}
-          title={chipDetail ? `${view.label} · ${chipDetail}` : view.label}
+          title={[view.label, chipDetail, sqlModeOff].filter(Boolean).join(' · ')}
         >
           <span className="conn-dot" data-status={view.status} />
           <span className="conn-label">{view.label}</span>

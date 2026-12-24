@@ -1,4 +1,4 @@
-import type { Engine, Environment } from '@shared/model';
+import type { Credential, Engine, Environment } from '@shared/model';
 import type { SchemaTree, StatementResult } from '@shared/results';
 import {
   MAX_READ_SESSIONS,
@@ -17,7 +17,7 @@ import { capabilitiesOf } from '@shared/engines';
 import { AGENT_LOCALE, getLocale, m, ref, renderRef, type MessageRef } from '@shared/i18n';
 import { AgentError, agentText, bothWays } from './errors';
 import { realScheduler, type Scheduler } from '../scheduler';
-import { redactForAgent } from './redact';
+import { redactForAgent, type RedactTarget } from './redact';
 import type { PrepareResult } from '../drivers/types';
 
 export interface PlannedStatement {
@@ -90,6 +90,8 @@ export { realScheduler, type Scheduler } from '../scheduler';
 export interface AgentSessionsDeps {
   getDriver(engine: Engine): Driver;
   resolveConnectParams(environment: Environment): Promise<ConnectParams>;
+  /** To know a Google IAM login, whose database user is hidden from agents. */
+  getCredential?(id: string): Credential | undefined;
   scheduler?: Scheduler;
   now?: () => number;
   readIdleMs?: number;
@@ -126,12 +128,13 @@ function label(result: StatementResult, statement: PlannedStatement, index: numb
 }
 
 /** Why a connection could not be opened, without host, login or token. */
-function connectionFailure(error: unknown, environment: Environment): AgentError {
+function connectionFailure(error: unknown, environment: RedactTarget): AgentError {
   if (error instanceof AgentError) return error;
   if (error instanceof DriverError) {
     const code = error.info.code && /^[A-Za-z0-9_]+$/.test(error.info.code) ? error.info.code : undefined;
     // the person reads it in the app locale, the agent in English: each with its own redaction placeholders
-    const login = error.info.errno === 1045;
+    // a 1045 sent before TLS says nothing about the password
+    const login = error.info.errno === 1045 && error.info.ref?.key !== 'mainMisc.driver.refusedBeforeTls';
     const forPerson = login ? m().agentsUi.error.loginRefused : redactForAgent(error.message, environment, getLocale());
     const forAgent = login ? renderRef(ref('agentsUi.error.loginRefused'), AGENT_LOCALE) : redactForAgent(agentText(error), environment);
     return new AgentError(
@@ -141,12 +144,22 @@ function connectionFailure(error: unknown, environment: Environment): AgentError
       ref('agentsUi.error.connectFailedDetail', { detail: forAgent }),
     );
   }
+  if (error instanceof CaisError && error.code === 'tls-setup') return new AgentError(ref('agentsUi.error.tlsSetup'), 'connection_failed');
+  // the messages about the server CA name no project or instance
+  if (error instanceof CaisError && error.code === 'cloudsql-ca' && error.ref) {
+    return new AgentError(
+      m().agentsUi.error.connectFailedDetail({ detail: error.message }),
+      'connection_failed',
+      undefined,
+      ref('agentsUi.error.connectFailedDetail', { detail: renderRef(error.ref, AGENT_LOCALE) }),
+    );
+  }
   if (error instanceof CaisError) return new AgentError(ref('agentsUi.error.credentialUnavailable'), 'credential_unavailable');
   return new AgentError(ref('agentsUi.error.connectFailed'), 'connection_failed');
 }
 
 /** Statement-level error as the agent sees it: no driver detail, no address, no login. */
-function safeError(result: StatementResult, environment: Environment): { message: string; code?: string; ref: MessageRef; serverText?: true } {
+function safeError(result: StatementResult, environment: RedactTarget): { message: string; code?: string; ref: MessageRef; serverText?: true } {
   const error = result.error!;
   const code = error.code && /^[A-Za-z0-9_]+$/.test(error.code) ? error.code : undefined;
   return {
@@ -161,7 +174,7 @@ function safeError(result: StatementResult, environment: Environment): { message
  * A statement result as it is stored and may reach the agent: a failed one carries the redacted error (no login,
  * client address or host), never the driver's raw message, detail or hint.
  */
-function redactedResult(result: StatementResult, environment: Environment): StatementResult {
+function redactedResult(result: StatementResult, environment: RedactTarget): StatementResult {
   if (!result.error) return result;
   const { fatal, errno, sqlState } = result.error;
   return {
@@ -197,6 +210,13 @@ export class AgentSessions implements AgentExecutor {
     this.now = deps.now ?? Date.now;
   }
 
+  /** The environment as redaction needs it. */
+  private redaction(environment: Environment): RedactTarget {
+    if (environment.engine !== 'mysql') return environment;
+    const credential = this.deps.getCredential?.(environment.credentialId);
+    return credential?.kind === 'gcloud-iam' ? { ...environment, dbUsername: credential.dbUsername } : environment;
+  }
+
   private async params(environment: Environment, database?: string): Promise<ConnectParams> {
     try {
       const params = await this.deps.resolveConnectParams(environment);
@@ -210,7 +230,7 @@ export class AgentSessions implements AgentExecutor {
         });
       return { ...(withDatabase(params, database) as MysqlConnectParams), refresh };
     } catch (error) {
-      throw connectionFailure(error, environment);
+      throw connectionFailure(error, this.redaction(environment));
     }
   }
 
@@ -238,7 +258,7 @@ export class AgentSessions implements AgentExecutor {
       try {
         return await driver.introspect(params, scope);
       } catch (error) {
-        throw connectionFailure(error, environment);
+        throw connectionFailure(error, this.redaction(environment));
       }
     })();
     this.prune();
@@ -306,7 +326,7 @@ export class AgentSessions implements AgentExecutor {
       database = (await opened.currentDatabase()) ?? undefined;
     } catch (error) {
       await opened?.close().catch(() => undefined);
-      throw connectionFailure(error, environment);
+      throw connectionFailure(error, this.redaction(environment));
     }
     const session = opened;
     const entry: ReadEntry = { session, database, closed: false, busy: false };
@@ -529,7 +549,7 @@ export class AgentSessions implements AgentExecutor {
       await opened.applyLimits?.({ lockWaitSeconds: WRITE_LOCK_WAIT_S, maxExecutionMs: READ_MAX_EXECUTION_MS });
     } catch (error) {
       await opened?.close().catch(() => undefined);
-      throw connectionFailure(error, environment);
+      throw connectionFailure(error, this.redaction(environment));
     }
     const session = opened;
     if (this.epoch !== epoch) {

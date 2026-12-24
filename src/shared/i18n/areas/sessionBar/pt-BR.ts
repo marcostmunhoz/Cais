@@ -26,6 +26,7 @@ export const ptBR = {
   save: 'Salvar',
   saveTitle: (p: { save: string; saveAs: string }) => `Salvar script (${p.save}) · Salvar como (${p.saveAs})`,
   production: 'Produção',
+  sqlModeOff: (p: { flags: string }) => `sql_mode sem ${p.flags}`,
   /** Both words of the engine's namespace (the dialect's `databaseTerm` picks one). */
   currentDatabase: { database: 'Banco atual', dataset: 'Dataset atual' },
   noDatabase: { database: '(nenhum banco)', dataset: '(nenhum dataset)' },

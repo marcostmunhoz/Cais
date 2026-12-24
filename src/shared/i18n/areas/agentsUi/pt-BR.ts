@@ -207,6 +207,7 @@ export const ptBR = {
     connectFailed: 'Não foi possível conectar ao ambiente.',
     connectFailedDetail: (p: { detail: string }) => `Não foi possível conectar ao ambiente. ${p.detail}`,
     loginRefused: 'Login recusado pelo servidor.',
+    tlsSetup: 'A configuração de TLS do ambiente precisa ser revisada no Cais.',
     credentialUnavailable: 'Não foi possível obter a credencial do ambiente. Peça para a pessoa conferir o cadastro no Cais.',
     socketPathTaken: 'Já existe um arquivo no caminho do socket de agentes.',
     socketInUse: 'Outro Cais já está com o acesso de agentes ligado.',
@@ -220,6 +221,7 @@ export const ptBR = {
     user: '<usuário>',
     project: '<projeto>',
     account: '<conta>',
+    instance: '<instância>',
   },
 
   /** Alerts before a write: what the Rollback may not undo (person only). */

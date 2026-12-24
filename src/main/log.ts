@@ -54,9 +54,22 @@ export type RenderGoneReason =
   | 'integrity-failure'
   | 'memory-eviction';
 
+/** Why the server CA of a Cloud SQL instance could not be fetched. A closed list: nothing from the answer is kept. */
+export type CloudSqlCaFailureReason =
+  | 'unauthenticated'
+  | 'forbidden'
+  | 'not-found'
+  | 'http'
+  | 'network'
+  | 'timeout'
+  | 'body-too-large'
+  | 'invalid-response'
+  | 'no-names';
+
 export type LogEvent =
   | { kind: 'app-start'; version: string; platform: NodeJS.Platform; arch: string; electron: string }
   | { kind: 'update-check-failed'; reason: UpdateFailureReason; ms: number }
+  | { kind: 'cloudsql-ca-failed'; reason: CloudSqlCaFailureReason; ms: number }
   | { kind: 'render-process-gone'; reason: RenderGoneReason; exitCode: number }
   | { kind: 'window-unresponsive' }
   | { kind: 'window-responsive' }
@@ -78,6 +91,17 @@ const GONE_REASONS = new Set<string>(['clean-exit', 'abnormal-exit', 'killed', '
 const OUTCOMES = new Set<string>(['exit', 'signal', 'timeout', 'spawn-error', 'not-found']);
 const COMMANDS = new Set<string>(['auth-list', 'sql-login-token', 'print-access-token']);
 const STATIC_REASONS = new Set<string>(['timeout', 'network', 'body-too-large', 'invalid-json', 'invalid-shape', 'invalid-current-version']);
+const CA_REASONS = new Set<string>([
+  'unauthenticated',
+  'forbidden',
+  'not-found',
+  'http',
+  'network',
+  'timeout',
+  'body-too-large',
+  'invalid-response',
+  'no-names',
+]);
 const SIGNAL = /^SIG[A-Z0-9]{1,10}$/;
 /** Error names are a closed list: a library may copy free text into `name`, and anything else becomes `Error`. */
 const ERROR_NAMES = new Set<string>([
@@ -145,7 +169,7 @@ export function escapeLine(text: string): string {
 
 export interface LogLine {
   level: LogLevel;
-  source: 'app' | 'updates' | 'window' | 'gcloud' | 'main';
+  source: 'app' | 'updates' | 'window' | 'gcloud' | 'cloudsql' | 'main';
   message: string;
 }
 
@@ -160,6 +184,12 @@ export function describeEvent(event: LogEvent): LogLine {
       };
     case 'update-check-failed':
       return { level: 'warn', source: 'updates', message: `version check failed reason=${reasonText(event.reason)} ms=${duration(event.ms)}` };
+    case 'cloudsql-ca-failed':
+      return {
+        level: 'warn',
+        source: 'cloudsql',
+        message: `server CA fetch failed reason=${oneOf(event.reason, CA_REASONS)} ms=${duration(event.ms)}`,
+      };
     case 'render-process-gone':
       return {
         level: 'error',

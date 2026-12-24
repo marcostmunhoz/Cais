@@ -38,6 +38,35 @@ describe('policy on GoogleSQL', () => {
     expect(d('SELECT * FROM `ds`.EXTERNAL_QUERY("c", "select 1")')).toMatchObject({ action: 'refuse', code: 'function_not_allowed' });
   });
 
+  it('SESSION_USER() and the variables that name the project are function_not_allowed, in any spelling', () => {
+    for (const sql of [
+      'SELECT SESSION_USER()',
+      'select session_user ()',
+      'SELECT `SESSION_USER`()',
+      'SELECT SAFE.SESSION_USER()',
+      'SELECT @@project_id',
+      'select @@Project_Id',
+      'SELECT @@`project_id`',
+      'SELECT @@ project_id',
+      'SELECT @@/* */project_id',
+      'SELECT @ @project_id',
+      'SELECT @@project_id.x',
+      'SELECT @@dataset_project_id',
+      'SELECT @@reservation',
+      'SELECT 1 FROM t WHERE p = @@project_id',
+    ]) {
+      expect(d(sql), sql).toMatchObject({ action: 'refuse', code: 'function_not_allowed' });
+    }
+    expect(d('SELECT @@project_id')).toMatchObject({ message: 'The system variable @@project_id is not allowed for agents: it shows the Google Cloud project.' });
+    expect(d('SELECT SESSION_USER()')).toMatchObject({ message: expect.stringContaining('account identity') });
+  });
+
+  it('other system variables, and the name inside a string or a quoted column, still run', () => {
+    for (const sql of ['SELECT @@time_zone', 'SELECT @@current_job_id, @@last_job_id, @@session_id', "SELECT '@@project_id'", 'SELECT `@@project_id` FROM t']) {
+      expect(d(sql), sql).toEqual({ action: 'run' });
+    }
+  });
+
   it('DML, scripts and DDL are still refused', () => {
     expect(d('DELETE FROM t WHERE true')).toMatchObject({ code: 'writes_in_read' });
     expect(d('CREATE TEMP TABLE x AS SELECT 1')).toMatchObject({ code: 'ddl_or_transaction' });

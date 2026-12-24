@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { canonical } from '@shared/canonical';
 import { loadValidated, writeFileAtomic } from './atomic';
 import type { Vault } from './vault';
 
@@ -21,18 +22,6 @@ const sealSchema = z.object({
   settings: z.string().optional(),
 });
 type SealFile = z.infer<typeof sealSchema>;
-
-/** JSON with object keys sorted at every level: the same value always gives the same text. */
-export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
-  }
-  return JSON.stringify(value ?? null);
-}
 
 /** What the seal covers for one environment: the environment, its credential record and that credential's stored secret. */
 export function environmentSealText(env: unknown, credential: unknown, secret: string | null): string {

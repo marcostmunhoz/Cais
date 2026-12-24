@@ -1,6 +1,20 @@
-import type { Engine, SessionMode } from '@shared/model';
+import type { Engine, MysqlTls, SessionMode, SqlModeFlag } from '@shared/model';
 import type { SchemaTree, StatementError, StatementResult } from '@shared/results';
 import type { MessageRef } from '@shared/i18n';
+
+/** The automatic certificate mode once its CA is in hand. */
+export interface CloudSqlConnectTls {
+  mode: 'cloudsql';
+  /** The instance's CA, PEM. */
+  ca: string;
+  /** Names the certificate may be for, tried in order; empty: the CA alone identifies the instance. */
+  names: readonly string[];
+  /** Asks Google Cloud again: the new setting when the CA, its mode or the names changed, otherwise undefined. */
+  refresh(): Promise<CloudSqlConnectTls | undefined>;
+}
+
+/** The TLS setting as the driver takes it. */
+export type MysqlConnectTls = Exclude<MysqlTls, { mode: 'cloudsql' }> | CloudSqlConnectTls;
 
 export interface MysqlConnectParams {
   /** Absent in older callers and tests: MySQL is the default. */
@@ -11,9 +25,11 @@ export interface MysqlConnectParams {
   user: string;
   password?: string; // password or IAM token
   authPlugin?: 'mysql_clear_password'; // IAM
-  tls: 'off' | 'required'; // required = encrypt without verifying (ssl-mode=REQUIRED)
+  tls: MysqlConnectTls;
   /** Fresh parameters for a side connection opened later (KILL QUERY): an IAM token from open time may have expired. */
   refresh?: () => Promise<ConnectParams>;
+  /** sql_mode flags the environment turns off; applied when a session opens. */
+  sqlModeOff?: readonly SqlModeFlag[];
 }
 
 export interface BigqueryConnectParams {

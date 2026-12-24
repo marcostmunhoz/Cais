@@ -7,7 +7,53 @@ export const en: Shape<typeof ptBR> = {
   sealRecreated:
     'The protection key was recreated (seal.json removed or unreadable): the trail before this point can no longer be verified.',
   credentialNoPassword: (p) => `The credential "${p.name}" has no saved password.`,
+  /** Refusals before connecting: the environment's TLS setting does not allow it. */
+  tls: {
+    iamNeedsCa:
+      'With Google IAM, Cais only connects over TLS verified with the instance’s CA. Open the environment in the Registry and, under TLS, give the Google Cloud project and the instance name, or paste the server’s CA.',
+    cloudSqlNeedsIam: 'The automatic certificate only works with a Google IAM credential. Adjust the environment’s TLS in the Registry.',
+  },
+  /** The automatic certificate could not be fetched. No project or instance in these: agents read them too. */
+  cloudSql: {
+    unauthenticated:
+      'Google Cloud did not accept the account token when asked for the server CA. Run `gcloud auth login` in the terminal, or paste the server’s CA in the environment.',
+    forbidden:
+      'Google Cloud refused to hand over the server CA: the account may lack permission on the instance (the Cloud SQL Instance User role), or the Cloud SQL Admin API is off in the project. You can also paste the server’s CA in the environment.',
+    notFound:
+      'Google Cloud found no such project or instance. Check the two names in the environment, or paste the server’s CA.',
+    noResponse: 'No response from sqladmin.googleapis.com when asking for the server CA. Check the network and the proxy, or paste the server’s CA in the environment.',
+    unusable: 'Google Cloud did not answer with a usable server certificate. Try again, or paste the server’s CA in the environment.',
+    noNames:
+      'This instance’s CA is shared, and Google Cloud returned no DNS name to check its certificate against. Paste the server’s CA in the environment.',
+  },
   driver: {
+    unknownHost: (p) => `Host ${p.host} not found.`,
+    noTls: 'The server, or something on the way to it, does not offer TLS.',
+    refusedBeforeTls: (p) =>
+      `The connection was refused before TLS (error ${p.code}). Its message is not shown: nothing had been verified, so anyone on the way could have written it.`,
+    tooManyConnectionsBeforeTls: (p) => `The connection was refused before TLS: too many connections (error ${p.code}).`,
+    hostBlockedBeforeTls: (p) =>
+      `The connection was refused before TLS: this machine is blocked after too many failed connections (error ${p.code}).`,
+    hostNotAllowedBeforeTls: (p) => `The connection was refused before TLS: this machine is not allowed to connect (error ${p.code}).`,
+    tlsRequired: 'The server only accepts connections with TLS.',
+    tlsInjected: 'Data arrived before TLS was established: something on the way to the server may be interfering.',
+    tlsFailed: 'The TLS connection to the server failed.',
+    certificateName:
+      'The server’s certificate is not for this host. Use the name in the certificate as the host. If you trust this CA only for this server, you can turn off the host name check.',
+    certificateNameNoCa:
+      'The server’s certificate is not for this host. Use the name in the certificate as the host. Do not ignore this: someone may be intercepting the connection.',
+    certificateInvalid:
+      'The server’s certificate could not be verified. It may have been renewed or replaced, or someone may be intercepting the connection. Check the environment’s server CA against a trusted source.',
+    certificateNotPublic:
+      'The server’s certificate could not be verified against the public authorities. If the server has its own CA, get it from a trusted source and add it in the Registry, under the environment’s TLS. Do not ignore this: someone may be intercepting the connection.',
+    cloudSqlName:
+      'The server’s certificate is not for this Cloud SQL instance. Check the host, the project and the instance name in the environment.',
+    cloudSqlCertificate:
+      'The server’s certificate does not verify against the instance’s CA from Google Cloud. The host may lead to another server, the certificate may have just been renewed, or someone may be intercepting the connection.',
+    loginMethod: 'The server asked for a login method that Cais does not use on this connection.',
+    plainLoginOnly: 'Without TLS, Cais only logs in with caching_sha2_password and the server’s registered public key.',
+    plainPasswordRefused:
+      'User or password refused. Without TLS, Cais only logs in accounts that use caching_sha2_password, with the server’s current public key.',
     noResponse: (p) => `No response from ${p.host}:${p.port}. Is the VPN on?`,
     iamRefused:
       'IAM login refused. Check that the IAM user exists on the instance and that the account has permission to log in to Cloud SQL.',

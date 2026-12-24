@@ -1,7 +1,7 @@
 import type { Driver, MysqlConnectParams } from '../types';
 import { DriverError } from '../types';
 import { closeQuietly, connect, mysqlParams, query } from './connection';
-import { mapMysqlError } from './errors';
+import { errorContext, mapMysqlError } from './errors';
 import { readSchema } from './introspect';
 import { openMysqlSession } from './session';
 
@@ -9,12 +9,7 @@ async function withShortConnection<T>(
   params: MysqlConnectParams,
   fn: (conn: Awaited<ReturnType<typeof connect>>) => Promise<T>,
 ): Promise<T> {
-  const ctx = {
-    iam: params.authPlugin === 'mysql_clear_password',
-    host: params.host,
-    port: params.port,
-    cancelled: false,
-  };
+  const ctx = errorContext(params);
   let conn: Awaited<ReturnType<typeof connect>>;
   try {
     conn = await connect(params);

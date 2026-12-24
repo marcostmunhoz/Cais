@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import type { MysqlConnectParams } from '@main/drivers/types';
+import { verifiedTls } from './mysql-container';
 
 export interface MysqlFixture {
   host: string;
@@ -9,6 +10,8 @@ export interface MysqlFixture {
   database: string;
   name: string;
   rootPassword: string;
+  ca: string;
+  publicKey: string;
 }
 
 export function fixture(): MysqlFixture {
@@ -19,17 +22,19 @@ export function fixture(): MysqlFixture {
 
 export function params(overrides: Partial<MysqlConnectParams> = {}): MysqlConnectParams {
   const f = fixture();
-  return { host: f.host, port: f.port, user: f.user, password: f.password, database: f.database, tls: 'off', ...overrides };
+  // the container's certificate names no host
+  const tls = { mode: 'verify' as const, ca: f.ca, checkName: false };
+  return { host: f.host, port: f.port, user: f.user, password: f.password, database: f.database, tls, ...overrides };
 }
 
 /** root connection, for setup that needs privileges (stored functions, global variables). */
 export async function rootConnection(): Promise<mysql.Connection> {
   const f = fixture();
-  return mysql.createConnection({ host: f.host, port: f.port, user: 'root', password: f.rootPassword, database: f.database });
+  return mysql.createConnection({ host: f.host, port: f.port, user: 'root', password: f.rootPassword, database: f.database, ...verifiedTls(f) });
 }
 
 /** An independent plain connection used to observe what other sessions did. */
 export async function observer(): Promise<mysql.Connection> {
   const f = fixture();
-  return mysql.createConnection({ host: f.host, port: f.port, user: f.user, password: f.password, database: f.database });
+  return mysql.createConnection({ host: f.host, port: f.port, user: f.user, password: f.password, database: f.database, ...verifiedTls(f) });
 }

@@ -151,7 +151,7 @@ function agentSessions(opts: { openError?: Error; onExecute?: (sql: string) => P
   };
   return new AgentSessions({
     getDriver: () => driver,
-    resolveConnectParams: async () => ({ host: dev.host, port: dev.port, database: 'app', user: 'u', password: 'secret-pw', tls: 'off' }),
+    resolveConnectParams: async () => ({ host: dev.host, port: dev.port, database: 'app', user: 'u', password: 'secret-pw', tls: { mode: 'verify', checkName: true } }),
     scheduler: new FakeClock(),
   });
 }

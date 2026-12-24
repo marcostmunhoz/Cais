@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import mysql from 'mysql2/promise';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { launch, root, seedUserData, setSql, setTheme, shortTempDir, shots, testDb } from './helpers';
+import { verifiedTls } from '../support/mysql-container';
 
 const cliFile = join(root, 'out', 'cli', 'cais.mjs');
 
@@ -46,7 +47,7 @@ function cli(args: string[], env: Record<string, string> = {}, opts: { closeStdo
 
 const dbRows = async (sql: string): Promise<Record<string, unknown>[]> => {
   const db = testDb();
-  const conn = await mysql.createConnection({ host: db.host, port: db.port, user: db.user, password: db.password, database: db.database });
+  const conn = await mysql.createConnection({ host: db.host, port: db.port, user: db.user, password: db.password, database: db.database, ...verifiedTls(db) });
   try {
     const [rows] = await conn.query(sql);
     return rows as Record<string, unknown>[];

@@ -141,6 +141,7 @@ const VALUES: Record<string, CellValue> = {
 describe.each([
   ['the default sql_mode', ''],
   ['NO_BACKSLASH_ESCAPES', "SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_BACKSLASH_ESCAPES')"],
+  ['ANSI with NO_BACKSLASH_ESCAPES', "SET SESSION sql_mode = 'ANSI,NO_BACKSLASH_ESCAPES'"],
 ])('applying a generated UPDATE under %s', (_label, setup) => {
   it('round-trips every value exactly', async () => {
     const id = setup ? '18446744073709551615' : '9007199254740993';

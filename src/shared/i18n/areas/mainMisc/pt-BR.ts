@@ -9,8 +9,54 @@ export const ptBR = {
   sealRecreated:
     'A chave da proteção foi recriada (seal.json removido ou ilegível): a trilha anterior a este momento não pode mais ser verificada.',
   credentialNoPassword: (p: { name: string }) => `A credencial "${p.name}" não tem senha salva.`,
+  /** Refusals before connecting: the environment's TLS setting does not allow it. */
+  tls: {
+    iamNeedsCa:
+      'Com Google IAM, o Cais só conecta com TLS verificado pela CA da instância. Abra o ambiente no Cadastro e, em TLS, informe o projeto do Google Cloud e o nome da instância, ou cole a CA do servidor.',
+    cloudSqlNeedsIam: 'O certificado automático só funciona com uma credencial Google IAM. Ajuste o TLS do ambiente no Cadastro.',
+  },
+  /** The automatic certificate could not be fetched. No project or instance in these: agents read them too. */
+  cloudSql: {
+    unauthenticated:
+      'O Google Cloud não aceitou o token da conta ao pedir a CA do servidor. Rode `gcloud auth login` no terminal, ou cole a CA do servidor no ambiente.',
+    forbidden:
+      'O Google Cloud se recusou a entregar a CA do servidor: a conta pode não ter permissão na instância (papel Cloud SQL Instance User), ou a Admin API do Cloud SQL está desligada no projeto. Você também pode colar a CA do servidor no ambiente.',
+    notFound:
+      'O Google Cloud não encontrou esse projeto ou instância. Confira os dois nomes no ambiente, ou cole a CA do servidor.',
+    noResponse: 'Sem resposta de sqladmin.googleapis.com ao pedir a CA do servidor. Confira a rede e o proxy, ou cole a CA do servidor no ambiente.',
+    unusable: 'O Google Cloud não respondeu com um certificado de servidor utilizável. Tente de novo, ou cole a CA do servidor no ambiente.',
+    noNames:
+      'A CA desta instância é compartilhada, e o Google Cloud não devolveu nenhum nome DNS para conferir o certificado. Cole a CA do servidor no ambiente.',
+  },
   /** Friendly rewrites of MySQL errors (the server's own text is kept as `detail` and never translated). */
   driver: {
+    unknownHost: (p: { host: string }) => `Host ${p.host} não encontrado.`,
+    noTls: 'O servidor, ou algo no caminho até ele, não oferece TLS.',
+    refusedBeforeTls: (p: { code: number }) =>
+      `A conexão foi recusada antes do TLS (erro ${p.code}). A mensagem não é mostrada: nada tinha sido verificado, então qualquer um no caminho poderia tê-la escrito.`,
+    tooManyConnectionsBeforeTls: (p: { code: number }) => `A conexão foi recusada antes do TLS: conexões demais (erro ${p.code}).`,
+    hostBlockedBeforeTls: (p: { code: number }) =>
+      `A conexão foi recusada antes do TLS: esta máquina está bloqueada após muitas conexões com falha (erro ${p.code}).`,
+    hostNotAllowedBeforeTls: (p: { code: number }) => `A conexão foi recusada antes do TLS: esta máquina não tem permissão para conectar (erro ${p.code}).`,
+    tlsRequired: 'O servidor só aceita conexões com TLS.',
+    tlsInjected: 'Chegaram dados antes de o TLS se estabelecer: algo no caminho até o servidor pode estar interferindo.',
+    tlsFailed: 'A conexão TLS com o servidor falhou.',
+    certificateName:
+      'O certificado do servidor não é para este host. Use como host o nome que está no certificado. Se você confia nesta CA só para este servidor, pode desligar a conferência do nome.',
+    certificateNameNoCa:
+      'O certificado do servidor não é para este host. Use como host o nome que está no certificado. Não ignore: alguém pode estar interceptando a conexão.',
+    certificateInvalid:
+      'O certificado do servidor não pôde ser verificado. Ele pode ter sido renovado ou trocado, ou alguém pode estar interceptando a conexão. Confira a CA do servidor no ambiente com uma fonte confiável.',
+    certificateNotPublic:
+      'O certificado do servidor não pôde ser verificado pelas autoridades públicas. Se o servidor usa uma CA própria, obtenha-a de uma fonte confiável e adicione no Cadastro, no TLS do ambiente. Não ignore: alguém pode estar interceptando a conexão.',
+    cloudSqlName:
+      'O certificado do servidor não é desta instância do Cloud SQL. Confira o host, o projeto e o nome da instância no ambiente.',
+    cloudSqlCertificate:
+      'O certificado do servidor não confere com a CA da instância obtida no Google Cloud. O host pode levar a outro servidor, o certificado pode ter acabado de ser renovado, ou alguém pode estar interceptando a conexão.',
+    loginMethod: 'O servidor pediu um método de login que o Cais não usa nesta conexão.',
+    plainLoginOnly: 'Sem TLS, o Cais só entra com caching_sha2_password e a chave pública do servidor cadastrada.',
+    plainPasswordRefused:
+      'Usuário ou senha recusados. Sem TLS, o Cais só entra em contas com caching_sha2_password e com a chave pública atual do servidor.',
     noResponse: (p: { host: string; port: number }) => `Sem resposta de ${p.host}:${p.port}. A VPN está ligada?`,
     iamRefused:
       'Login IAM recusado. Confira se o usuário IAM existe na instância e se a conta tem permissão de login no Cloud SQL.',

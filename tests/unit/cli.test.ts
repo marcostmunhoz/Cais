@@ -103,7 +103,7 @@ describe('cais llm: exit codes', () => {
 });
 
 describe('cais llm: finding the endpoint', () => {
-  const base = { platform: 'darwin' as const, home: '/Users/ana', pidAlive: () => true };
+  const base = { platform: 'darwin' as const, home: '/Users/ana', pidAlive: () => true, ownSocket: () => true };
   const files = (map: Record<string, string>) => (path: string) => map[path] ?? null;
 
   it('uses CAIS_SOCKET first', () => {
@@ -127,6 +127,16 @@ describe('cais llm: finding the endpoint', () => {
     expect(discoverEndpoint({ ...base, env: {}, readFile: files({ [path]: JSON.stringify({ pid: 1, protocol: 1 }) }) })).toMatchObject({ unavailable: true });
     const stale = JSON.stringify({ socket: '/s', pid: 99, protocol: 1 });
     expect(discoverEndpoint({ ...base, pidAlive: () => false, env: {}, readFile: files({ [path]: stale }) })).toEqual({ unavailable: true, reason: 'stale_endpoint' });
+  });
+
+  it('does not use a socket that another user owns, except on Windows or when CAIS_SOCKET names it', () => {
+    const path = '/Users/ana/Library/Application Support/Cais/agent-endpoint.json';
+    const readFile = files({ [path]: JSON.stringify({ socket: '/tmp/cais-501.sock', pid: 1, protocol: 1 }) });
+    const foreign = { ...base, ownSocket: () => false, env: {}, readFile };
+    expect(discoverEndpoint(foreign)).toEqual({ unavailable: true, reason: 'foreign_socket' });
+    expect(discoverEndpoint({ ...foreign, env: { CAIS_SOCKET: '/tmp/x.sock' } })).toEqual({ socket: '/tmp/x.sock' });
+    const named = files({ 'C:\\Roaming/Cais/agent-endpoint.json': JSON.stringify({ socket: 'pipe', protocol: 1 }) });
+    expect(discoverEndpoint({ ...foreign, platform: 'win32', env: { APPDATA: 'C:\\Roaming' }, readFile: named })).toEqual({ socket: 'pipe' });
   });
 
   it('checks the protocol number', () => {

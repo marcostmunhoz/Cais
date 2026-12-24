@@ -116,6 +116,8 @@ test('a Google IAM credential and a BigQuery environment are registered in the f
   await expect(form.getByRole('alert')).toContainText('número inteiro de GiB a partir de 1');
   await form.getByLabel('Limite de bytes por consulta (GiB)').fill('1');
   await form.getByLabel('Dataset padrão (opcional)').fill('vendas');
+  // BigQuery has no sql_mode
+  await expect(form.getByTestId('env-sql-mode')).toHaveCount(0);
 
   // Test connection: token, datasets.list and a dry run, all against the fake server
   await form.getByRole('button', { name: 'Testar conexão' }).click();
@@ -166,9 +168,16 @@ test('the tab opens read-only with the dataset in the bar and the tree reads col
   await expect(picker).toHaveValue('vendas');
   await expect(page.getByLabel('Banco atual')).toHaveCount(0);
 
-  // datasets are listed with no columns read yet
+  // only the default dataset is listed; the others are behind the group, which starts closed. No columns read yet
   await expect(page.getByTestId('database-vendas')).toBeVisible();
+  await expect(page.getByTestId('database-logs')).toHaveCount(0);
+  const others = page.getByTestId('databases-others-bq-dev');
+  await expect(others).toHaveText('Outros datasets (2)');
+  await others.click();
   await expect(page.getByTestId('database-logs')).toBeVisible();
+  await expect(page.getByTestId('databases-filter-bq-dev')).toHaveCount(0);
+  await others.click();
+  await expect(page.getByTestId('database-logs')).toHaveCount(0);
   const schemaReads = () => fake.requestsTo('/tables/', 'GET').length;
   expect(schemaReads()).toBe(0);
   await page.getByTestId('database-vendas').click();
@@ -349,9 +358,13 @@ test('Estimate while typing: off by default; on, the statement under the cursor 
     await expect(mark).toHaveText('valr');
     await mark.hover();
     await expect(page.locator('.cm-tooltip-lint')).toContainText('Unrecognized name: valr');
+    const tooltip = page.locator('.cm-tooltip-hover');
     await setTheme(app, page, 'light');
+    await expect(tooltip).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await page.screenshot({ path: join(shots, 'bigquery-estimate-error-light.png') });
     await setTheme(app, page, 'dark');
+    await expect(tooltip).toHaveCSS('background-color', 'rgb(44, 44, 42)');
+    await expect(tooltip.locator('.cm-diagnostic')).toHaveCSS('color', 'rgb(236, 235, 230)');
     await page.screenshot({ path: join(shots, 'bigquery-estimate-error-dark.png') });
     await setTheme(app, page, 'light');
     // fixed: the mark goes away with the next answer
@@ -377,8 +390,16 @@ test('Estimate while typing: off by default; on, the statement under the cursor 
   expect(fake.requestsTo('/tables/', 'GET').length).toBe(tablesBefore);
   await page.getByTestId('trail-entry').click();
   const trail = dialog('Trilha');
+  // the only line with this text is the refusal of the DML test above: the refused estimate added none. One row also
+  // proves the filtered list has loaded, so the empty search after it is not answered by a list still on its way
   await trail.getByTestId('trail-search').fill('vendas.pedidos WHERE id = 1');
+  await expect(trail.getByTestId('trail-row')).toHaveCount(1);
+  // a text only the estimate ever saw
+  await trail.getByTestId('trail-search').fill('valr');
   await expect(trail.getByTestId('trail-row')).toHaveCount(0);
+  // the panel keeps its search when closed: clear it, or the next test opens a filtered Trail
+  await trail.getByTestId('trail-search').fill('');
+  await expect(trail.getByTestId('trail-row').first()).toBeVisible();
   await trail.getByRole('button', { name: 'Fechar' }).click();
 
   // off again: the readout and the marks go, and typing sends nothing
@@ -504,6 +525,7 @@ test('a full path with the project completes the dataset tables, and a BigQuery 
 test('a dataset row shows a discreet loading signal while its columns are read', async () => {
   await page.getByTestId('env-bq-dev').click();
   await expect(chip()).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+  await page.getByTestId('databases-others-bq-dev').click();
   const row = page.getByTestId('database-logs');
   fake.tableGetDelayMs = 1500;
   try {

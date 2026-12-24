@@ -5,6 +5,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { displaySql } from '@shared/text';
 import { getDialect } from '@shared/dialects/registry';
+import { systemTheme } from '../lib/editorTheme';
 import { useStore } from '../lib/store';
 import { CODEMIRROR_DIALECTS } from '../lib/codemirrorDialects';
 import { highlightStyle } from './Editor';
@@ -31,6 +32,7 @@ export function SqlView({ value, label, environmentId }: { value: string; label:
         doc: displaySql(value), // invisible controls shown as markers, blank-line runs folded; what runs is unchanged
         extensions: [
           ...language,
+          systemTheme(),
           EditorState.readOnly.of(true),
           // only \n starts a line, as for MySQL comments (a lone CR is shown as a marker by displaySql)
           EditorState.lineSeparator.of('\n'),

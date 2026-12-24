@@ -625,7 +625,7 @@ async function seedCatalog() {
   const project = await store.saveProject({ name: 'api' });
   const cred = await store.saveCredential({ name: 'root', kind: 'password', username: 'root' }, 'pw');
   const env = (name: string, production: boolean, agentLevel?: Environment['agentLevel']) =>
-    store.saveEnvironment({ projectId: project.id, name, engine: 'mysql', host: 'h', port: 3306, credentialId: cred.id, production, ...(agentLevel ? { agentLevel } : {}) });
+    store.saveEnvironment({ projectId: project.id, name, engine: 'mysql', host: 'h', port: 3306, tls: { mode: 'verify', checkName: true }, credentialId: cred.id, production, ...(agentLevel ? { agentLevel } : {}) });
   const dev = await env('dev', false, 'free-reads-writes');
   const hml = await env('hml', false, 'free-reads');
   const pro = await env('pro', true, 'free-reads-writes');
@@ -639,9 +639,9 @@ describe('Seal of the catalog and of the switch', () => {
   it('a production environment is stored at most with free reads: free-reads-writes becomes approve-all', async () => {
     const { pro, project, cred, store } = await seedCatalog();
     expect(pro.agentLevel).toBe('approve-all');
-    const pro2 = await store.saveEnvironment({ projectId: project.id, name: 'pro2', engine: 'mysql', host: 'h', port: 3306, credentialId: cred.id, production: true, agentLevel: 'free-reads' });
+    const pro2 = await store.saveEnvironment({ projectId: project.id, name: 'pro2', engine: 'mysql', host: 'h', port: 3306, tls: { mode: 'verify', checkName: true }, credentialId: cred.id, production: true, agentLevel: 'free-reads' });
     expect(pro2.agentLevel).toBe('free-reads');
-    const pro3 = await store.saveEnvironment({ projectId: project.id, name: 'pro3', engine: 'mysql', host: 'h', port: 3306, credentialId: cred.id, production: true });
+    const pro3 = await store.saveEnvironment({ projectId: project.id, name: 'pro3', engine: 'mysql', host: 'h', port: 3306, tls: { mode: 'verify', checkName: true }, credentialId: cred.id, production: true });
     expect(agentLevelOf(pro3)).toBe('approve-all');
   });
 
@@ -900,7 +900,7 @@ describe('SessionManager: every execution of the person goes to the trail', () =
     let now = 1000;
     const manager = new SessionManager({
       getEnvironment: () => env,
-      resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: 'off' }),
+      resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: { mode: 'verify', checkName: true } }),
       getDriver: () => driver,
       getDialect,
       emit: () => undefined,
@@ -950,7 +950,7 @@ describe('SessionManager: every execution of the person goes to the trail', () =
     const driver: Driver = { engine: 'mysql', open: async () => new FakeSession(), introspect: async () => ({ databases: [] }), test: async () => ({ serverVersion: 'x' }) };
     const manager = new SessionManager({
       getEnvironment: () => env,
-      resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: 'off' }),
+      resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: { mode: 'verify', checkName: true } }),
       getDriver: () => driver,
       getDialect,
       emit: () => undefined,

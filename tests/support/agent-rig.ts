@@ -20,14 +20,15 @@ export interface Rig {
   catalogProjects: typeof projects;
 }
 
-export function makeRig(opts: { envs?: Environment[]; user?: string; password?: string } = {}): Rig {
+/** `sqlModeOff`: the connections carry the environment's flags, as `connectParamsFor` does in the app. */
+export function makeRig(opts: { envs?: Environment[]; user?: string; password?: string; sqlModeOff?: boolean } = {}): Rig {
   const f = fixture();
   const base: Environment = { id: 'e-dev', projectId: 'p-api', name: 'dev', engine: 'mysql', host: f.host, port: f.port, defaultDatabase: f.database, credentialId: 'c', production: false };
   const envs = opts.envs ?? [base, { ...base, id: 'e-pro', name: 'pro', production: true }];
   const clock = new FakeClock();
   const sessions = new AgentSessions({
     getDriver: () => mysqlDriver,
-    resolveConnectParams: async (e) => params({ host: (e as Environment).host, port: (e as Environment).port, ...(e.defaultDatabase ? { database: e.defaultDatabase } : {}), ...(opts.user ? { user: opts.user, password: opts.password ?? '' } : {}) }),
+    resolveConnectParams: async (e) => params({ host: (e as Environment).host, port: (e as Environment).port, ...(e.defaultDatabase ? { database: e.defaultDatabase } : {}), ...(opts.user ? { user: opts.user, password: opts.password ?? '' } : {}), ...(opts.sqlModeOff ? { sqlModeOff: (e as Environment).sqlModeOff } : {}) }),
     scheduler: clock,
   });
   let seq = 0;

@@ -25,7 +25,7 @@ import {
   type RollbackReason,
 } from '@shared/agents';
 import { AGENT_LOCALE, m, ref, render, renderRef, type MessageRef } from '@shared/i18n';
-import { GIB, capabilitiesOf, sameTarget } from '@shared/engines';
+import { GIB, capabilitiesOf, connectionTargetKey, sameTarget } from '@shared/engines';
 import { hiddenTextProblem, stripInvisible } from '@shared/text';
 import { CaisError } from '../errors';
 import { AgentError, agentText, bothWays, refOf } from './errors';
@@ -161,7 +161,8 @@ const firstLine = (sql: string, max: number): string => {
 export class AgentBroker {
   private enabled = false;
   private readonly records = new Map<string, Rec>();
-  private readonly grants = new Map<string, { expiresAt: number; timer: unknown; shareResult: boolean }>();
+  /** `target`: what the grant was given for (`grantTarget`); it covers nothing else. */
+  private readonly grants = new Map<string, { expiresAt: number; timer: unknown; shareResult: boolean; target: string }>();
   private readonly waiters = new Map<string, Set<() => void>>();
   /** Requests past the queue check that are not in `records` yet (they await the schema): they count as pending. */
   private reserving = 0;
@@ -377,7 +378,7 @@ export class AgentBroker {
         ...(reason ? { reason } : {}),
         ...(database ? { database } : {}),
         pendingCount: this.countPending() + this.reserving,
-        grantActive: mode === 'read' && this.grantActive(target.id),
+        grantActive: mode === 'read' && this.grantActive(target),
       });
     let decision = decideFor(env);
     if (decision.action === 'refuse') refuse(decision.code, decision.message);
@@ -429,9 +430,9 @@ export class AgentBroker {
         this.reserving--;
       }
       if (!this.enabled) throw accessOff();
-      // the person may have changed the environment while the schema loaded: decide on what holds now
+      // the person may have changed the environment while the schema loaded: what was read may be another server's
       const fresh = this.deps.catalog.environments().find((e) => e.id === env.id);
-      if (!fresh) throw new AgentError(environmentChanged(), 'invalid_state');
+      if (!fresh || !sameTarget(fresh, env) || fresh.defaultDatabase !== env.defaultDatabase) throw new AgentError(environmentChanged(), 'invalid_state');
       if (fresh.production !== env.production || agentLevelOf(fresh) !== agentLevelOf(env)) {
         decision = decideFor(fresh);
         if (decision.action === 'refuse') refuse(decision.code, decision.message);
@@ -475,7 +476,7 @@ export class AgentBroker {
       warnings,
       status: 'pending_approval',
       // a read that runs under a grant keeps the sharing choice made in the modal that created the grant
-      shareResult: decision.action === 'run' && mode === 'read' && grant && grant.expiresAt > now ? grant.shareResult : true,
+      shareResult: decision.action === 'run' && mode === 'read' && grant && this.grantActive(env) ? grant.shareResult : true,
       ...(decision.action === 'run' && mode === 'read' && agentLevelOf(env) === 'approve-all' ? { underGrant: true } : {}),
       ...(decision.action === 'run' && mode === 'write' ? { autoCommit: true } : {}),
       ...(approvalReason ? { approvalReason } : {}),
@@ -712,7 +713,7 @@ export class AgentBroker {
       rec.expiresAt = this.deps.now() + PENDING_TTL_MS;
       throw new AgentError(ref('agentsUi.error.trailPending'), 'trail_unavailable');
     }
-    if (options.grantReads) this.grant(rec.environment.id, options.shareResult, rec.id);
+    if (options.grantReads) this.grant(rec.environment, rec.slug, options.shareResult, rec.id);
     this.changed(rec);
     void this.execute(rec);
     return this.view(rec, true);
@@ -903,12 +904,19 @@ export class AgentBroker {
     return n;
   }
 
-  private grantActive(environmentId: string): boolean {
-    const grant = this.grants.get(environmentId);
-    return !!grant && grant.expiresAt > this.deps.now();
+  /** Where a grant's reads go and how the environment is named: what the person had in front of them. */
+  private grantTarget(env: Environment, slug: string): string {
+    return JSON.stringify([connectionTargetKey(env), env.defaultDatabase ?? null, env.production, slug]);
   }
 
-  private grant(environmentId: string, shareResult: boolean, requestId: string): void {
+  private grantActive(env: Environment): boolean {
+    const grant = this.grants.get(env.id);
+    // checked here, not only revoked by environmentChanged: the catalog changes before that runs
+    return !!grant && grant.expiresAt > this.deps.now() && grant.target === this.grantTarget(env, this.slugOf(env));
+  }
+
+  private grant(env: Environment, slug: string, shareResult: boolean, requestId: string): void {
+    const environmentId = env.id;
     const previous = this.grants.get(environmentId);
     if (previous) this.deps.scheduler.clear(previous.timer);
     const expiresAt = this.deps.now() + READ_GRANT_MS;
@@ -920,7 +928,7 @@ export class AgentBroker {
         this.deps.onChange();
       }
     }, READ_GRANT_MS);
-    this.grants.set(environmentId, { expiresAt, timer, shareResult });
+    this.grants.set(environmentId, { expiresAt, timer, shareResult, target: this.grantTarget(env, slug) });
     this.auditGrant(environmentId, 'created', 'user', { requestId, shareResult });
   }
 

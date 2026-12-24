@@ -7,7 +7,8 @@ Cais is a desktop SQL client for MySQL and, read-only, for BigQuery, built with 
 ## Features
 
 - **Projects, environments and credentials.** Each project has its environments (host, port, default database, production flag). A credential is its own registry entry, used by as many environments as needed: user and password (encrypted in the system vault) or Google IAM through `gcloud`, with optional service account impersonation.
-- **IAM login on Cloud SQL.** Token from `gcloud sql generate-login-token`, the `mysql_clear_password` plugin and mandatory TLS. Cais only lists the signed-in accounts and generates the token; it never changes `gcloud`.
+- **Verified TLS by default.** MySQL connections check the server's certificate, against the public authorities or a CA you paste; turning TLS off is a per-environment choice that needs the server's public key.
+- **IAM login on Cloud SQL.** Token from `gcloud sql generate-login-token`, the `mysql_clear_password` plugin and TLS verified against the instance CA, which Cais fetches from the Cloud SQL Admin API given the project and instance name (or you paste it). Cais only lists the signed-in accounts and generates the token; it never changes `gcloud`.
 - **BigQuery, read-only.** A BigQuery environment (Google Cloud project, optional default dataset and byte limit) uses the same Google IAM credential through `gcloud`. Tree of datasets, tables and columns, a GoogleSQL editor, and every query goes through a dry run that estimates the bytes: above the environment limit Cais asks before running, and an agent's job always carries a billed-bytes ceiling. The tab shows a fixed "Read-only" badge in place of the mode selector. Optionally, the "Estimate while typing" switch runs a dry run of the statement under the cursor at each pause (the text goes to Google every time, so it starts off): it shows "Will process X" in the status bar and the server's errors in the editor, without running the statement or recording it in the Trail. No writes, transactions or grid editing in this version (see the [roadmap](docs/roadmap.md)).
 - **One session per tab, in three modes (MySQL):** Read-only, Transaction and Auto-commit. Production opens in Read-only, Auto-commit on production asks for confirmation, and closing a tab with an open transaction asks first (with Rollback as the default).
 - **Read-only that holds**, in two layers: an allowlist in the app and, on MySQL, the session set to `READ ONLY` on the server, reasserted before every statement (on BigQuery, a dry run that only lets `SELECT` through).
@@ -30,7 +31,7 @@ Cais is a desktop SQL client for MySQL and, read-only, for BigQuery, built with 
 
 ## Requirements
 
-- Node 20.19 or newer and npm 11.x (the lockfile changes with the npm version).
+- Node 22.12 or newer and npm 11.10 or newer 11.x (the lockfile changes with the npm version). The `cais` command of an installed app only needs Node 20 or newer.
 - Docker, only for `npm run integration` and `npm run e2e`: they start a `mysql:8.4` container named `cais-test-*` on a random port and remove it on their own.
 - To sign in to Cloud SQL through IAM: the Google Cloud SDK (`gcloud`) installed with the account signed in, and the instance prepared (see [IAM login on Cloud SQL](docs/behavior.md#iam-login-on-cloud-sql)).
 - To use BigQuery: `gcloud` with the account signed in (Cais asks `gcloud auth print-access-token` for the token), and the account with `roles/bigquery.jobUser` on the project and `roles/bigquery.dataViewer` on the datasets it reads (see [BigQuery](docs/behavior.md#bigquery-read-only)). Docker is not needed for the BigQuery tests: they use a local fake server.
@@ -109,7 +110,7 @@ The package installs the app in `/opt/Cais`, the `cais-app` executable (in `/usr
 ## Usage
 
 1. Under **Credentials** (bottom of the sidebar), register a credential: User and password, or Google IAM (account chosen among those signed in to `gcloud`; the database user is derived from the email and can be edited).
-2. With the **+** in the sidebar, register a project and an environment with engine, host, port, default database (optional) and the credential. For BigQuery, instead of host and port: the Google Cloud project, the default dataset (optional) and the byte limit per query (100 GiB by default; empty means no limit), with a Google IAM credential. **Production** comes checked when the name is `pro`, `prod` or `production`, and can be changed. **Test connection** checks before saving.
+2. With the **+** in the sidebar, register a project and an environment with engine, host, port, default database (optional), the credential and TLS (verified by default; paste the server CA if it has its own; with Google IAM, give the Google Cloud project and instance name, or paste the CA). For BigQuery, instead of host and port: the Google Cloud project, the default dataset (optional) and the byte limit per query (100 GiB by default; empty means no limit), with a Google IAM credential. **Production** comes checked when the name is `pro`, `prod` or `production`, and can be changed. **Test connection** checks before saving.
 3. Click the environment: it opens (or focuses) a tab connected to it. Write the query and run it.
 
 The tab bar holds the environment, the connection state, the current database, the mode (Read-only · Transaction · Auto-commit), Save and Run. With an open transaction, the "Transaction open · N statements · time" bar appears with **Commit** and **Rollback**.

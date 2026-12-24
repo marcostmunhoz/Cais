@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import mysql from 'mysql2/promise';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { launch, seedUserData, setSql, setTheme, shortTempDir, shots, testDb } from './helpers';
+import { verifiedTls } from '../support/mysql-container';
 
 // Editing in the results grid, Generate UPDATE and Apply.
 // Own userData; the table grid_items is seeded by global-setup and used only here.
@@ -18,7 +19,7 @@ test.beforeAll(async () => {
   userData = shortTempDir('cais-grid-');
   seedUserData(userData);
   const t = testDb();
-  db = await mysql.createConnection({ host: t.host, port: t.port, user: t.user, password: t.password, database: t.database });
+  db = await mysql.createConnection({ host: t.host, port: t.port, user: t.user, password: t.password, database: t.database, ...verifiedTls(t) });
   ({ app, page } = await launch(userData));
 });
 test.afterAll(async () => {

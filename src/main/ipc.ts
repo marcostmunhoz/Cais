@@ -2,10 +2,12 @@ import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { z } from 'zod';
 import { CHANNELS, type AboutInfo, type IpcResult } from '@shared/ipc';
 import { getDialect } from '@shared/dialects/registry';
-import { AGENT_LEVEL_LABEL, agentLevelOf, type Environment, type EnvironmentDraft } from '@shared/model';
+import { AGENT_LEVEL_LABEL, agentLevelOf, SQL_MODE_FLAGS, type Environment, type EnvironmentDraft, type MysqlTls } from '@shared/model';
+import { connectionTargetKey } from '@shared/engines';
 import { TRAIL_RETENTION_DAYS } from '@shared/agents';
 import { m } from '@shared/i18n';
 import type { SchemaTree } from '@shared/results';
+import type { CloudSqlCas } from './auth/cloudsql-ca';
 import { connectParamsFor, type CredentialSources } from './auth/credentials';
 import type { GcloudTokenProvider } from './auth/gcloud';
 import type { AgentAccess } from './agents/access';
@@ -18,6 +20,7 @@ import { SessionManager } from './sessions';
 import { changedForAgents, type CatalogStore } from './store/catalog';
 import type { ScriptStore } from './store/scripts';
 import type { SettingsStore } from './store/settings';
+import { validatedTls } from './store/tls';
 import type { TabsStore } from './store/tabs';
 import type { Trail } from './trail';
 import type { ReleaseChecker } from './updates';
@@ -33,6 +36,8 @@ export interface Services {
   listGcloudAccounts?: () => ReturnType<GcloudTokenProvider['listAccounts']>;
   /** BigQuery access token; the gcloud provider when absent (the e2e hook replaces it with a fixed fake). */
   getAccessToken?: CredentialSources['getAccessToken'];
+  /** Server CAs of Cloud SQL instances: Test connection resolves them like a session does. */
+  cloudSqlCas?: CloudSqlCas;
   sessions: SessionManager;
   /** Called after a session closes, to continue a pending quit. */
   afterSessionClose(): void;
@@ -65,8 +70,23 @@ const environmentBase = {
   production: z.boolean(),
   agentLevel: z.enum(['approve-all', 'free-reads', 'free-reads-writes']).optional(),
 };
+// well over the catalog's limit (MAX_PEM_BYTES), so that one refuses with its own message
+const pem = z.string().max(1_000_000);
+const mysqlTls = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('verify'), ca: pem.optional(), checkName: z.boolean() }),
+  // empty and malformed names are refused with their own message by the catalog
+  z.object({ mode: z.literal('cloudsql'), project: z.string().max(1000), instance: z.string().max(1000) }),
+  z.object({ mode: z.literal('off'), serverPublicKey: pem }),
+]);
 const environmentInput = z.discriminatedUnion('engine', [
-  z.object({ ...environmentBase, engine: z.literal('mysql'), host: z.string().max(255), port: z.number().int().min(1).max(65535) }),
+  z.object({
+    ...environmentBase,
+    engine: z.literal('mysql'),
+    host: z.string().max(255),
+    port: z.number().int().min(1).max(65535),
+    tls: mysqlTls,
+    sqlModeOff: z.array(z.enum(SQL_MODE_FLAGS)).max(SQL_MODE_FLAGS.length).optional(),
+  }),
   z.object({
     ...environmentBase,
     engine: z.literal('bigquery'),
@@ -96,6 +116,7 @@ const environmentDraft = z.discriminatedUnion('engine', [
     engine: z.literal('mysql'),
     host: z.string().min(1).max(255),
     port: z.number().int().min(1).max(65535),
+    tls: mysqlTls,
     defaultDatabase: z.string().max(200).optional(),
     credentialId: id,
   }),
@@ -157,6 +178,20 @@ function describeError(error: unknown): { message: string; code?: string } {
   return { message: error instanceof Error ? error.message : m().mainIpc.unexpected };
 }
 
+/** How the Trail names a TLS setting: never the certificate or the key. */
+function tlsLabel(tls: MysqlTls | undefined): string {
+  const t = m().mainIpc.trail.tls;
+  if (!tls) return t.unset;
+  if (tls.mode === 'off') return t.off;
+  if (tls.mode === 'cloudsql') return t.cloudSql({ project: tls.project, instance: tls.instance });
+  if (tls.ca === undefined) return t.publicRoots;
+  return tls.checkName ? t.ownCa : t.ownCaNoName;
+}
+
+/** The TLS part of an environment's key, so a change is noticed exactly when the grants are revoked for it. */
+const tlsKey = (env: Environment): string =>
+  env.engine === 'mysql' ? connectionTargetKey({ host: '', port: 0, credentialId: '', tls: env.tls }) : '';
+
 export function registerIpc(services: Services): void {
   const { store, tabs, scripts, settings, gcloud, sessions, agents } = services;
   const schemaCache = new Map<string, SchemaTree>();
@@ -183,6 +218,7 @@ export function registerIpc(services: Services): void {
     getPassword: (credentialId) => store.getPassword(credentialId),
     getToken: (account, sa) => gcloud.getToken(account, sa),
     getAccessToken: services.getAccessToken ?? ((account, sa, opts) => gcloud.getAccessToken(account, sa, opts)),
+    cloudSqlCas: services.cloudSqlCas,
   };
   const paramsFor = (target: Parameters<typeof connectParamsFor>[0], database?: string) =>
     connectParamsFor(target, database, { getCredential: (credentialId) => store.getCredential(credentialId), sources, origin: 'person' });
@@ -239,6 +275,17 @@ export function registerIpc(services: Services): void {
       if (agentLevelOf(before) !== agentLevelOf(env)) {
         changes.push(tr.changeAgentLevel({ from: AGENT_LEVEL_LABEL[agentLevelOf(before)], to: AGENT_LEVEL_LABEL[agentLevelOf(env)] }));
       }
+      if (env.engine === 'mysql' && before.engine === 'mysql' && tlsKey(before) !== tlsKey(env)) {
+        const from = tlsLabel(before.tls);
+        const to = tlsLabel(env.tls);
+        changes.push(from === to ? tr.tls.replaced : tr.changeTls({ from, to }));
+      }
+      if (env.engine === 'mysql' && before.engine === 'mysql') {
+        // the stored list is sorted and absent when empty, so equal text means equal lists
+        const from = before.sqlModeOff?.join(', ') ?? '';
+        const to = env.sqlModeOff?.join(', ') ?? '';
+        if (from !== to) changes.push(tr.changeSqlModeOff({ from: from || tr.sqlModeNone, to: to || tr.sqlModeNone }));
+      }
       if (changes.length > 0) services.recordConfig(tr.environmentChanged({ changes: changes.join('; ') }), env);
       if (wasBlocked) services.recordConfig(tr.environmentReleased, env);
     }
@@ -282,7 +329,13 @@ export function registerIpc(services: Services): void {
       return { ok: false as const, error: m().mainIpc.blockedCredentialTest };
     }
     try {
-      const params = await paramsFor(draft, draft.defaultDatabase?.trim() || undefined);
+      // the test checks what saving would keep
+      let target = draft;
+      if (draft.engine === 'mysql') {
+        const credential = store.getCredential(draft.credentialId);
+        if (credential) target = { ...draft, tls: validatedTls(draft.tls, credential) };
+      }
+      const params = await paramsFor(target, draft.defaultDatabase?.trim() || undefined);
       const result = await getDriver(draft.engine).test(params);
       return { ok: true as const, serverVersion: result.serverVersion };
     } catch (error) {

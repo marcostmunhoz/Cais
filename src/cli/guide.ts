@@ -64,7 +64,9 @@ Rules
   - Closing the output early (| head) is not an error: the command exits silently with the same code.
   - Personal data in production: ask only for the columns you need.
 
-BigQuery (environment with "engine": "bigquery"; "default_database" is the default dataset; the Google Cloud project does not show)
+BigQuery (environment with "engine": "bigquery"; "default_database" is the default dataset)
+  - Cais does not show the Google Cloud project or the account in its own output or errors, and refuses SESSION_USER() and
+    @@project_id; metadata you query (INFORMATION_SCHEMA, __TABLES__) may contain them.
   - Read-only in this version. --write returns code engine_read_only (exit 2), in any BigQuery environment.
   - GoogleSQL: names in backticks and \`dataset.table\` (\`project.dataset.table\` if it is in another project). --database is the
     request's default dataset. schema lists datasets and tables; with --database, the columns with the full type (STRUCT<...>, ARRAY<...>).
@@ -80,7 +82,8 @@ BigQuery (environment with "engine": "bigquery"; "default_database" is the defau
     bytes read.
   - Refused: everything that is not a query (INSERT, UPDATE, DELETE, MERGE, DDL, CREATE TEMP, scripts such as DECLARE, BEGIN ... END,
     IF and LOOP, CALL, EXECUTE IMMEDIATE, EXPORT DATA, LOAD DATA) with writes_in_read or ddl_or_transaction; a statement the server
-    reads as something other than SELECT (writes_in_read); EXTERNAL_QUERY and OBJ.* (function_not_allowed); a chained call, such as (x).f() (ambiguous_text); INFORMATION_SCHEMA.JOBS*, JOBS_BY_*
+    reads as something other than SELECT (writes_in_read); EXTERNAL_QUERY, OBJ.*, SESSION_USER(), @@project_id,
+    @@dataset_project_id and @@reservation (function_not_allowed); a chained call, such as (x).f() (ambiguous_text); INFORMATION_SCHEMA.JOBS*, JOBS_BY_*
     and SESSIONS* (system_schema: they show the SQL of other people in the project); #legacySQL and #standardSQL (ambiguous_text or
     executable_comment); triple-quoted strings and a comment with /* inside (ambiguous_text). Plain and raw strings without a
     backslash pass.

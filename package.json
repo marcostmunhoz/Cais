@@ -7,6 +7,9 @@
   "main": "out/main/index.js",
   "author": "Cais",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build && node scripts/build-cli.mjs",
@@ -21,7 +24,7 @@
     "release": "node scripts/release.mjs"
   },
   "dependencies": {
-    "mysql2": "3.24.6"
+    "mysql2": "3.27.0"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "6.20.4",
@@ -39,7 +42,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "dt-sql-parser": "4.6.1",
-    "electron": "45.3.0",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "lucide-react": "1.72.0",

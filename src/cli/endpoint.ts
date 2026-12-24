@@ -22,6 +22,8 @@ export function discoverEndpoint(opts: {
   home: string;
   readFile(path: string): string | null;
   pidAlive(pid: number): boolean;
+  /** The socket exists and belongs to this user (in a shared /tmp another user may have taken the name). */
+  ownSocket(path: string): boolean;
 }): Discovery {
   if (opts.env.CAIS_SOCKET) return { socket: opts.env.CAIS_SOCKET };
   const path = join(userDataDir(opts.env, opts.platform, opts.home), 'agent-endpoint.json');
@@ -36,5 +38,6 @@ export function discoverEndpoint(opts: {
   if (typeof data.socket !== 'string' || !data.socket) return { unavailable: true, reason: 'bad_endpoint' };
   if (data.protocol !== PROTOCOL) return { protocolMismatch: true };
   if (typeof data.pid === 'number' && !opts.pidAlive(data.pid)) return { unavailable: true, reason: 'stale_endpoint' };
+  if (opts.platform !== 'win32' && !opts.ownSocket(data.socket)) return { unavailable: true, reason: 'foreign_socket' };
   return { socket: data.socket };
 }

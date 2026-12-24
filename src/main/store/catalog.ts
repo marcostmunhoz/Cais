@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { m, ref } from '@shared/i18n';
-import { GIB, isBigqueryDatasetId, isGcpProjectId, MIN_MAX_BYTES_BILLED, sameTarget } from '@shared/engines';
+import { GIB, isBigqueryDatasetId, isGcpProjectId, MIN_MAX_BYTES_BILLED, sameTarget, tlsProblem } from '@shared/engines';
 import { cleanName, sameName, slashAllowed } from '@shared/names';
 import {
   AGENT_LEVEL_LABEL,
@@ -12,6 +12,7 @@ import {
   type CredentialInput,
   type Environment,
   type EnvironmentInput,
+  type MysqlEnvironment,
   type Project,
   type ProjectInput,
 } from '@shared/model';
@@ -19,6 +20,7 @@ import { CaisError } from '../errors';
 import { loadValidated, writeFileAtomic } from './atomic';
 import { catalogSchema, secretsSchema } from './schemas';
 import { environmentSealText, Seal } from './seal';
+import { validatedTls } from './tls';
 import type { Vault } from './vault';
 
 type Secrets = Record<string, string>;
@@ -91,6 +93,14 @@ export class CatalogStore {
     this.notices = [catalog.notice, secrets.notice].filter((n): n is string => !!n);
     this.loaded = true;
     await this.checkIntegrity();
+  }
+
+  /** One notice listing every MySQL environment saved before the TLS setting existed, while there is one. */
+  private tlsReview(): string | undefined {
+    const unset = this.catalog.environments.filter((e) => e.engine === 'mysql' && !e.tls);
+    if (unset.length === 0) return undefined;
+    const names = unset.map((e) => `${this.getProject(e.projectId)?.name ?? '?'} · ${e.name}`).join(', ');
+    return m().mainCatalog.tls.review({ count: unset.length, names });
   }
 
   /** What the seal covers for one environment: the environment itself, its credential and that credential's stored secret. */
@@ -203,10 +213,36 @@ export class CatalogStore {
   private run<T>(fn: () => Promise<T>): Promise<T> {
     const next = this.queue.then(async () => {
       await this.ensureLoaded();
-      return fn();
+      return this.orUndo(fn);
     });
     this.queue = next.catch(() => undefined);
     return next;
+  }
+
+  /**
+   * A change that cannot be written is not kept in memory either: what connects (and what agents reach) is what
+   * the person was told is saved.
+   */
+  private async orUndo<T>(fn: () => Promise<T>): Promise<T> {
+    const catalog = structuredClone(this.catalog);
+    const secrets = { ...this.secrets };
+    const blocked = [...this.blocked];
+    const pending = [...this.pending];
+    try {
+      return await fn();
+    } catch (error) {
+      const wrote = { catalog: JSON.stringify(this.catalog), secrets: JSON.stringify(this.secrets) };
+      this.catalog = catalog;
+      this.secrets = secrets;
+      this.blocked.clear();
+      for (const id of blocked) this.blocked.add(id);
+      this.pending.clear();
+      for (const id of pending) this.pending.add(id);
+      // one file may have been written before the other (or the seal) failed: put it back if the disk lets us
+      if (wrote.secrets !== JSON.stringify(secrets)) await this.persistSecrets().catch(() => undefined);
+      if (wrote.catalog !== JSON.stringify(catalog)) await this.persistCatalog().catch(() => undefined);
+      throw error;
+    }
   }
 
   private async persistCatalog(): Promise<void> {
@@ -225,6 +261,7 @@ export class CatalogStore {
   }
 
   private view(): CatalogSnapshot {
+    const tlsReview = this.tlsReview();
     const credentialsWithSecret = this.catalog.credentials
       .filter((c) => c.kind === 'password' && this.secrets[c.id] !== undefined)
       .map((c) => c.id);
@@ -235,6 +272,7 @@ export class CatalogStore {
       blockedEnvironments: [...this.blocked],
       ...(this.vaultless ? { agentLevelsLocked: true } : {}),
       notices: this.notices,
+      ...(tlsReview ? { tlsReview } : {}),
     });
   }
 
@@ -406,12 +444,16 @@ export class CatalogStore {
     input: EnvironmentInput,
     credential: Credential,
     defaultDatabase: string | undefined,
-  ): { engine: 'mysql'; host: string; port: number } | { engine: 'bigquery'; gcpProject: string; maxBytesBilled?: number } {
+  ):
+    | Pick<MysqlEnvironment, 'engine' | 'host' | 'port' | 'tls' | 'sqlModeOff'>
+    | { engine: 'bigquery'; gcpProject: string; maxBytesBilled?: number } {
     const t = m().mainCatalog;
     if (input.engine === 'mysql') {
       const host = input.host.trim();
       if (!host) throw new CaisError(t.hostRequired);
-      return { engine: 'mysql', host, port: input.port };
+      const tls = input.tls ? validatedTls(input.tls, credential) : undefined;
+      const sqlModeOff = [...new Set(input.sqlModeOff ?? [])].sort();
+      return { engine: 'mysql', host, port: input.port, ...(tls ? { tls } : {}), ...(sqlModeOff.length > 0 ? { sqlModeOff } : {}) };
     }
     const gcpProject = input.gcpProject.trim();
     if (!gcpProject) throw new CaisError(t.gcpProjectRequired);
@@ -444,6 +486,15 @@ export class CatalogStore {
       if (duplicate) throw new CaisError(m().mainCatalog.credentialExists({ name }));
 
       const id = input.id ?? randomUUID();
+      // a change of kind must not leave an environment with a TLS setting its credential cannot use
+      const conflicts = this.catalog.environments.filter((e) => {
+        if (e.engine !== 'mysql' || e.credentialId !== id || !e.tls) return false;
+        return tlsProblem(e.tls, input.kind) !== undefined;
+      });
+      if (conflicts.length > 0) {
+        const names = conflicts.map((e) => `${this.getProject(e.projectId)?.name ?? '?'} · ${e.name}`).join(', ');
+        throw new CaisError(m().mainCatalog.tls.credentialKind({ names }), 'invalid-tls');
+      }
       let credential: Credential;
       if (input.kind === 'password') {
         if (this.catalog.environments.some((e) => e.credentialId === id && e.engine === 'bigquery')) {

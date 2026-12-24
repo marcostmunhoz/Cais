@@ -7,7 +7,8 @@ import { quoteIdent } from '@shared/dialects/mysql/literals';
 import type { DbSession, DbSessionError, ExecuteOptions, MysqlConnectParams } from '../types';
 import { DriverError } from '../types';
 import { closeQuietly, connect, mysqlParams, query } from './connection';
-import { mapMysqlError } from './errors';
+import { errorContext, mapMysqlError } from './errors';
+import { parseSqlMode, withoutFlags, withoutLexingModes } from './sql-mode';
 import { columnMeta, toCell, type FieldLike } from './values';
 
 const SERVER_STATUS_IN_TRANS = 0x0001;
@@ -19,8 +20,6 @@ const cancelledError = (): DbSessionError => ({
   ref: ref('mainMisc.driver.cancelled'),
   code: 'CANCELLED',
 });
-/** sql_mode flags that change how the server splits strings and quotes: the classifier assumes neither is on. */
-const LEXING_MODES = new Set(['NO_BACKSLASH_ESCAPES', 'ANSI_QUOTES', 'ANSI']);
 
 interface Config {
   config: { charsetNumber: number };
@@ -64,6 +63,11 @@ export class MysqlSession implements DbSession {
     private readonly params: MysqlConnectParams,
     readonly serverVersion: string,
     private readonly threadId: number,
+    /**
+     * The sql_mode the session started with (the handshake and init_connect set it, without the flags the
+     * environment turns off): a reset loses it.
+     */
+    private readonly baseSqlMode: string,
   ) {
     const lost = (info: DbSessionError): void => {
       if (this.closing) return;
@@ -77,12 +81,7 @@ export class MysqlSession implements DbSession {
   }
 
   private map(error: unknown, cancelled: boolean): DbSessionError {
-    return mapMysqlError(error, {
-      iam: this.params.authPlugin === 'mysql_clear_password',
-      host: this.params.host,
-      port: this.params.port,
-      cancelled,
-    });
+    return mapMysqlError(error, errorContext(this.params, cancelled));
   }
 
   private reportFatal(info: DbSessionError): void {
@@ -142,11 +141,7 @@ export class MysqlSession implements DbSession {
       throw new DriverError(info.message, info);
     }
     if (this.ownSqlMode === null && !this.strict) this.ownSqlMode = current;
-    return current
-      .split(',')
-      .map((m) => m.trim().toUpperCase())
-      .filter((m) => /^[A-Z_]+$/.test(m) && !LEXING_MODES.has(m))
-      .join(',');
+    return withoutLexingModes(current);
   }
 
   /**
@@ -162,7 +157,7 @@ export class MysqlSession implements DbSession {
       sqlMode = `, SESSION sql_mode = '${this.sqlMode}'`;
     } else {
       this.sqlMode = null;
-      if (this.ownSqlMode !== null && /^[A-Z_,]*$/.test(this.ownSqlMode)) sqlMode = `, SESSION sql_mode = '${this.ownSqlMode}'`;
+      if (this.ownSqlMode !== null) sqlMode = `, SESSION sql_mode = '${parseSqlMode(this.ownSqlMode).join(',')}'`;
       this.ownSqlMode = null;
     }
     await this.exec(
@@ -175,7 +170,7 @@ export class MysqlSession implements DbSession {
     return !this.dead && !this.closing;
   }
 
-  /** COM_RESET_CONNECTION, then mode and limits again (the reset brings back the server defaults). */
+  /** COM_RESET_CONNECTION, then sql_mode, mode and limits again (the reset brings back the server defaults). */
   async reset(): Promise<void> {
     await this.pendingKill;
     if (this.dead) throw new DriverError(this.dead.message, this.dead);
@@ -188,6 +183,8 @@ export class MysqlSession implements DbSession {
       });
     });
     this.selectLimit = null;
+    // before applyMode, which pins what it reads
+    await this.exec(`SET SESSION sql_mode = '${this.baseSqlMode}'`);
     await this.applyMode(this.mode, { strict: this.strict });
     await this.applyLimits(this.limits);
   }
@@ -440,21 +437,21 @@ export async function openMysqlSession(params: MysqlConnectParams): Promise<Mysq
   try {
     conn = await connect(params);
   } catch (error) {
-    const info = mapMysqlError(error, {
-      iam: params.authPlugin === 'mysql_clear_password',
-      host: params.host,
-      port: params.port,
-      cancelled: false,
-    });
+    const info = mapMysqlError(error, errorContext(params));
     throw new DriverError(info.message, info);
   }
   try {
-    const { rows } = await query(conn, 'SELECT VERSION()');
-    const version = String((rows[0] as unknown[])[0]);
-    return new MysqlSession(conn, params, version, conn.threadId as number);
+    const { rows } = await query(conn, 'SELECT VERSION(), @@SESSION.sql_mode');
+    const [version, sqlMode] = rows[0] as unknown[];
+    const current = String(sqlMode ?? '');
+    const adjusted = withoutFlags(current, params.sqlModeOff ?? []);
+    // only names the server itself listed are sent back: nothing from the registry reaches the SQL
+    if (adjusted !== null) await query(conn, `SET SESSION sql_mode = '${adjusted}'`);
+    const baseSqlMode = adjusted ?? parseSqlMode(current).join(',');
+    return new MysqlSession(conn, params, String(version), conn.threadId as number, baseSqlMode);
   } catch (error) {
     conn.destroy();
-    const info = mapMysqlError(error, { iam: false, host: params.host, port: params.port, cancelled: false });
+    const info = mapMysqlError(error, errorContext(params));
     throw new DriverError(info.message, info);
   }
 }

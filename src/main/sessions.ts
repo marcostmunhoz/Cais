@@ -290,7 +290,9 @@ export class SessionManager {
 
     let session: DbSession | undefined;
     try {
-      const params = await this.deps.resolveConnectParams(environment);
+      let params = await this.deps.resolveConnectParams(environment);
+      // MySQL opens a second connection to cancel: by then an IAM token from now may have expired
+      if (params.engine !== 'bigquery') params = { ...params, refresh: () => this.deps.resolveConnectParams(environment) };
       session = await this.deps.getDriver(environment.engine).open(params);
       await session.applyMode(mode);
       entry.state.database = await session.currentDatabase();
@@ -343,7 +345,16 @@ export class SessionManager {
         entry.stale = true;
         continue;
       }
-      if (!entry.session) continue;
+      if (!entry.session) {
+        // the error was about the old settings: the next open says what holds now (a lost transaction stays told)
+        if (entry.state.status === 'error') {
+          entry.state.status = 'disconnected';
+          delete entry.state.error;
+          delete entry.state.disconnectReason;
+          this.publish(entry);
+        }
+        continue;
+      }
       if (entry.state.transaction.open || entry.state.status === 'running') {
         entry.stale = true;
         entry.state.notice = m().mainSessions.environmentChanged;

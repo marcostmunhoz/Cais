@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDialect } from '@shared/dialects/registry';
 import type { Environment } from '@shared/model';
 import type { SessionState, StatementResult } from '@shared/results';
-import type { ConnectParams, DbSession, DbSessionError, Driver } from '@main/drivers/types';
+import type { ConnectParams, DbSession, DbSessionError, Driver, MysqlConnectParams } from '@main/drivers/types';
 import { DriverError } from '@main/drivers/types';
 import { SessionManager, type PersonTrailLine, type SessionDeps } from '@main/sessions';
 import { FakeClock } from '../support/agent-fakes';
@@ -95,7 +95,7 @@ function makeManager(extra: Partial<SessionDeps> = {}): SessionManager {
   };
   return new SessionManager({
     getEnvironment: (id) => ({ dev, pro })[id as 'dev' | 'pro'],
-    resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: 'off' }),
+    resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', tls: { mode: 'verify', checkName: true } }),
     getDriver: () => driver,
     getDialect: getDialect,
     emit: (s) => events.push(s),
@@ -114,6 +114,29 @@ beforeEach(() => {
 
 const run = (tab: string, sql: string, extra: Record<string, unknown> = {}) =>
   manager.run(tab, { sql, scope: 'all', cursor: 0, maxRows: 1000, ...extra });
+
+describe('SessionManager: side connections', () => {
+  it('gives MySQL a way to resolve fresh parameters, so cancelling after an IAM token expired still logs in', async () => {
+    let token = 0;
+    let opened: ConnectParams | undefined;
+    const manager = makeManager({
+      resolveConnectParams: async () => ({ host: 'h', port: 3306, user: 'u', password: `token-${++token}`, tls: { mode: 'verify', checkName: true } }),
+      getDriver: () => ({
+        engine: 'mysql',
+        open: async (p) => {
+          opened = p;
+          return new FakeSession();
+        },
+        introspect: async () => ({ databases: [] }),
+        test: async () => ({ serverVersion: 'x' }),
+      }),
+    });
+    await manager.open('t1', 'dev');
+    const params = opened as MysqlConnectParams;
+    expect(params.password).toBe('token-1');
+    expect(await params.refresh!()).toMatchObject({ password: 'token-2' });
+  });
+});
 
 describe('SessionManager: modes', () => {
   it('opens production in read-only and the others in autocommit', async () => {
@@ -418,6 +441,17 @@ describe('SessionManager: environment edits', () => {
     expect(sessions).toHaveLength(2);
   });
 
+  it('forgets the error of a tab that failed: saving may be what fixes it', async () => {
+    openError = new Error('certificate refused');
+    await expect(manager.open('t', 'dev')).rejects.toThrow('certificate refused');
+    expect(manager.state('t').status).toBe('error');
+    await manager.environmentChanged('dev');
+    expect(manager.state('t').status).toBe('disconnected');
+    expect(manager.state('t').error).toBeUndefined();
+    expect(events.at(-1)).toMatchObject({ status: 'disconnected' });
+    expect((await manager.open('t', 'dev')).status).toBe('idle');
+  });
+
   it('keeps a session with an open transaction, warns, and recycles it when the transaction ends', async () => {
     await manager.open('t', 'dev');
     await manager.setMode('t', 'transaction');
@@ -697,7 +731,7 @@ describe('SessionManager: races with a connect or a statement in flight', () => 
     manager = makeManager({
       resolveConnectParams: async () => {
         await g.wait;
-        return { host: 'h', port: 3306, user: 'u', tls: 'off' };
+        return { host: 'h', port: 3306, user: 'u', tls: { mode: 'verify', checkName: true } };
       },
     });
     const opening = manager.open('t', 'dev');
@@ -722,7 +756,7 @@ describe('SessionManager: races with a connect or a statement in flight', () => 
           first = false;
           await g.wait;
         }
-        return { host: 'h', port: 3306, user: 'u', tls: 'off' };
+        return { host: 'h', port: 3306, user: 'u', tls: { mode: 'verify', checkName: true } };
       },
     });
     const opening = manager.open('t', 'dev');

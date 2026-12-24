@@ -15,6 +15,7 @@ export interface TestDb {
   user: string;
   password: string;
   database: string;
+  ca: string;
 }
 
 export const testDb = (): TestDb => JSON.parse(process.env.CAIS_TEST_MYSQL!) as TestDb;
@@ -32,13 +33,20 @@ export function shortTempDir(prefix: string): string {
  */
 export function seedUserData(
   dir: string,
-  extra: { scripts?: unknown[]; environments?: { id: string; name: string; port: number; production?: boolean }[] } = {},
+  extra: {
+    scripts?: unknown[];
+    environments?: { id: string; name: string; port: number; production?: boolean }[];
+    /** A catalog saved before the TLS setting existed. */
+    noTls?: boolean;
+  } = {},
 ): void {
   const db = testDb();
   mkdirSync(dir, { recursive: true });
   const env = (id: string, name: string, production: boolean, port = db.port) => ({
     id, projectId: ids.project, name, engine: 'mysql', host: db.host, port, defaultDatabase: db.database,
     credentialId: ids.credential, production,
+    // the container's certificate names no host
+    ...(extra.noTls ? {} : { tls: { mode: 'verify', ca: db.ca.trim(), checkName: false } }),
   });
   const environments = [
     env(ids.dev, 'dev', false),

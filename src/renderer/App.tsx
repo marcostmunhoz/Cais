@@ -67,7 +67,8 @@ function useGlobalShortcuts() {
         handled();
         commitCellEditor();
         void requestCloseTab(active);
-      } else if (e.key === 'Enter' && active && !anyDialogOpen()) {
+      } else if (e.key === 'Enter' && active && !anyDialogOpen() && !(e.target as HTMLElement | null)?.closest?.('.tree-filter')) {
+        // not from the sidebar's database filter: Enter there is about the search, never about running SQL
         handled();
         commitCellEditor();
         void runTab(active, e.shiftKey ? 'all' : 'current');
@@ -96,6 +97,8 @@ function Empty({ title, text, action }: { title: string; text: string; action: {
 export function App({ platform }: { platform: string }) {
   const loaded = useStore((s) => s.loaded);
   const notices = useStore((s) => s.notices);
+  // follows the catalog: it lists what is still to review and goes away with the last one
+  const tlsReview = useStore((s) => (s.tlsReviewDismissed ? undefined : s.catalog.tlsReview));
   const hasEnvironments = useStore((s) => s.catalog.environments.length > 0);
   const tabs = useStore((s) => s.tabs);
   const activeTabId = useStore((s) => s.activeTabId);
@@ -193,6 +196,14 @@ export function App({ platform }: { platform: string }) {
         />
       </div>
       <main className="main">
+        {tlsReview && (
+          <div className="startup-notice" role="status" data-testid="startup-notice">
+            <span style={{ flex: 1 }}>{tlsReview}</span>
+            <button className="btn small" onClick={() => setState({ tlsReviewDismissed: true })}>
+              {words.noticeDismiss}
+            </button>
+          </div>
+        )}
         {notices.map((text) => (
           <div key={text} className="startup-notice" role="status" data-testid="startup-notice">
             <span style={{ flex: 1 }}>{text}</span>

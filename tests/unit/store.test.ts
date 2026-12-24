@@ -226,22 +226,22 @@ describe('projects: rename and duplicate', () => {
 });
 
 describe('credential resolution', () => {
-  it('password: tls off', async () => {
+  it('password', async () => {
     const r = await resolveCredential(
       { id: 'c', name: 'n', kind: 'password', username: 'root' },
       { getPassword: () => 'pw', getToken: async () => 'unused' },
       'mysql',
     );
-    expect(r).toEqual({ user: 'root', password: 'pw', tls: 'off' });
+    expect(r).toEqual({ user: 'root', password: 'pw' });
   });
-  it('IAM: token as password, clear-text plugin, tls required', async () => {
+  it('IAM: token as password, clear-text plugin', async () => {
     const calls: unknown[] = [];
     const r = await resolveCredential(
       { id: 'c', name: 'n', kind: 'gcloud-iam', account: 'a@x.com', dbUsername: 'a', impersonateServiceAccount: 'sa@p.iam.gserviceaccount.com' },
       { getPassword: () => undefined, getToken: async (...a) => (calls.push(a), 'TOKEN') },
       'mysql',
     );
-    expect(r).toEqual({ user: 'a', password: 'TOKEN', authPlugin: 'mysql_clear_password', tls: 'required' });
+    expect(r).toEqual({ user: 'a', password: 'TOKEN', authPlugin: 'mysql_clear_password' });
     expect(calls).toEqual([['a@x.com', 'sa@p.iam.gserviceaccount.com']]);
   });
 });

@@ -8,7 +8,7 @@ export const ptBR = {
   duplicateTitle: 'Abre um ambiente novo com estes dados',
   duplicateOf: (p: { source: string }) => `Cópia de ${p.source}. Confira e salve para criar o ambiente novo.`,
   duplicateSourceBlocked:
-    'O ambiente de origem está bloqueado (foi alterado fora do Cais, ou ainda não foi conferido). Confira host, porta, credencial, a marcação de produção e o acesso de agentes antes de salvar a cópia.',
+    'O ambiente de origem está bloqueado (foi alterado fora do Cais, ou ainda não foi conferido). Confira host, porta, TLS, credencial, a marcação de produção e o acesso de agentes antes de salvar a cópia.',
   renameProject: (p: { name: string }) => `Renomear o projeto ${p.name}`,
   renameProjectTitle: 'Renomear projeto',
   dialogTitle: 'Cadastro',
@@ -55,6 +55,26 @@ export const ptBR = {
     usedBy: (p: { count: number }) => `Usada em ${f.count(p.count, { one: 'ambiente', other: 'ambientes' })}`,
   },
   environment: {
+    tls: 'TLS',
+    tlsRequired: 'Exigido',
+    tlsOff: 'Desligado',
+    tlsCa: 'CA do servidor (PEM, opcional)',
+    tlsCaIam: 'CA do servidor (PEM)',
+    tlsCaHint:
+      'O ca.pem da pasta de dados do servidor, ou o server-ca.pem baixado do console do Cloud SQL. Sem CA, valem as autoridades públicas.',
+    tlsCaIamHint: 'O server-ca.pem baixado do console do Cloud SQL, ou o ca.pem da pasta de dados do servidor.',
+    tlsCheckName: 'Conferir o nome no certificado',
+    tlsKey: 'Chave pública do servidor (PEM)',
+    tlsKeyHint:
+      'Sem TLS, consultas e resultados trafegam em texto claro. O valor sai de SHOW STATUS LIKE \'Caching_sha2_password_rsa_public_key\', lido por um caminho confiável, ou do public_key.pem do servidor.',
+    tlsReview: 'Este ambiente foi salvo antes de o Cais verificar o TLS. Confira a configuração e salve.',
+    tlsAutomatic: 'Automático',
+    tlsPasted: 'CA colada',
+    tlsAutomaticHint:
+      'O Cais pede a CA do servidor da instância à Admin API do Cloud SQL, com a conta da credencial, e a guarda. A conexão continua indo para o host e a porta acima.',
+    sqlProjectHint: 'O id do projeto onde a instância está, não o nome de exibição.',
+    sqlInstance: 'Nome da instância',
+    sqlInstanceHint: 'O ID da instância no console do Cloud SQL: a última parte de projeto:região:instância.',
     gcpProjectPlaceholder: 'meu-projeto-123',
     project: 'Projeto',
     newProject: 'Novo projeto…',
@@ -65,6 +85,10 @@ export const ptBR = {
     host: 'Host',
     port: 'Porta',
     database: { database: 'Banco padrão (opcional)', dataset: 'Dataset padrão (opcional)' },
+    sqlModeOff: 'Desligar no sql_mode',
+    sqlModeFlag: { ONLY_FULL_GROUP_BY: 'aceita coluna fora do GROUP BY; o valor vem de uma linha qualquer do grupo' },
+    sqlModeHint:
+      'Vale para as suas abas e para os agentes neste ambiente, a cada conexão. O resto do sql_mode do servidor não muda. Procedures e triggers criadas daqui guardam esta escolha.',
     engine: 'Motor',
     engineLabel: 'Motor do ambiente',
     gcpProject: 'Projeto do Google Cloud',
@@ -90,7 +114,7 @@ export const ptBR = {
     testing: 'Testando…',
     test: 'Testar conexão',
     blocked:
-      'Este ambiente está bloqueado (foi alterado fora do Cais, ou ainda não foi conferido desde que a proteção do cadastro foi criada): nada conecta nele, nem você nem agentes. Confira host, porta, credencial, a marcação de produção e o acesso de agentes, e salve para liberar.',
+      'Este ambiente está bloqueado (foi alterado fora do Cais, ou ainda não foi conferido desde que a proteção do cadastro foi criada): nada conecta nele, nem você nem agentes. Confira host, porta, TLS, credencial, a marcação de produção e o acesso de agentes, e salve para liberar.',
   },
   /** Hint under the agent level. */
   levelHint: {

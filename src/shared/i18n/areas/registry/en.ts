@@ -9,7 +9,7 @@ export const en: Shape<typeof ptBR> = {
   duplicateTitle: 'Opens a new environment with these settings',
   duplicateOf: (p) => `Copy of ${p.source}. Review and save to create the new environment.`,
   duplicateSourceBlocked:
-    'The source environment is blocked (changed outside Cais, or not reviewed yet). Check host, port, credential, the production flag and agent access before saving the copy.',
+    'The source environment is blocked (changed outside Cais, or not reviewed yet). Check host, port, TLS, credential, the production flag and agent access before saving the copy.',
   renameProject: (p) => `Rename project ${p.name}`,
   renameProjectTitle: 'Rename project',
   dialogTitle: 'Registry',
@@ -55,6 +55,26 @@ export const en: Shape<typeof ptBR> = {
     usedBy: (p) => `Used in ${f.count(p.count, { one: 'environment', other: 'environments' })}`,
   },
   environment: {
+    tls: 'TLS',
+    tlsRequired: 'Required',
+    tlsOff: 'Off',
+    tlsCa: 'Server CA (PEM, optional)',
+    tlsCaIam: 'Server CA (PEM)',
+    tlsCaHint:
+      'The ca.pem in the server’s data folder, or the server-ca.pem downloaded from the Cloud SQL console. Without a CA, the public authorities apply.',
+    tlsCaIamHint: 'The server-ca.pem downloaded from the Cloud SQL console, or the ca.pem in the server’s data folder.',
+    tlsCheckName: 'Check the name in the certificate',
+    tlsKey: 'Server public key (PEM)',
+    tlsKeyHint:
+      'Without TLS, queries and results travel in clear text. The value comes from SHOW STATUS LIKE \'Caching_sha2_password_rsa_public_key\', read over a trusted path, or from the server’s public_key.pem.',
+    tlsReview: 'This environment was saved before Cais verified TLS. Check the setting and save.',
+    tlsAutomatic: 'Automatic',
+    tlsPasted: 'Pasted CA',
+    tlsAutomaticHint:
+      'Cais asks the Cloud SQL Admin API for the instance’s server CA, with the credential’s account, and keeps it. The connection still goes to the host and port above.',
+    sqlProjectHint: 'The id of the project that holds the instance, not its display name.',
+    sqlInstance: 'Instance name',
+    sqlInstanceHint: 'The instance ID in the Cloud SQL console: the last part of project:region:instance.',
     gcpProjectPlaceholder: 'my-project-123',
     project: 'Project',
     newProject: 'New project…',
@@ -65,6 +85,10 @@ export const en: Shape<typeof ptBR> = {
     host: 'Host',
     port: 'Port',
     database: { database: 'Default database (optional)', dataset: 'Default dataset (optional)' },
+    sqlModeOff: 'Turn off in sql_mode',
+    sqlModeFlag: { ONLY_FULL_GROUP_BY: 'accepts columns outside GROUP BY; the value comes from any row of the group' },
+    sqlModeHint:
+      'Applies to your tabs and to agents in this environment, on every connection. The rest of the server sql_mode does not change. Procedures and triggers created from here keep this choice.',
     engine: 'Engine',
     engineLabel: 'Environment engine',
     gcpProject: 'Google Cloud project',
@@ -90,7 +114,7 @@ export const en: Shape<typeof ptBR> = {
     testing: 'Testing…',
     test: 'Test connection',
     blocked:
-      'This environment is blocked (changed outside Cais, or not reviewed since the registry protection was created): nothing connects to it, neither you nor agents. Check host, port, credential, the production flag and agent access, and save to unblock it.',
+      'This environment is blocked (changed outside Cais, or not reviewed since the registry protection was created): nothing connects to it, neither you nor agents. Check host, port, TLS, credential, the production flag and agent access, and save to unblock it.',
   },
   levelHint: {
     locked:

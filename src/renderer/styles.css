@@ -310,6 +310,14 @@ html:not(.platform-darwin) .sidebar {
   white-space: normal;
 }
 
+.tree-filter {
+  padding: 2px 6px 4px 0;
+}
+
+.tree-filter .input {
+  height: 24px;
+}
+
 .sidebar-resizer {
   position: absolute;
   top: 0;
@@ -749,7 +757,7 @@ kbd {
   color: var(--text-primary);
 }
 
-.cm-tooltip-autocomplete > ul > li[aria-selected] {
+.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
   background: var(--fill-ghost-selected);
   color: var(--text-primary);
 }
@@ -763,15 +771,17 @@ kbd {
   text-underline-offset: 3px;
 }
 
-.cm-tooltip.cm-tooltip-lint {
+/* the box is CodeMirror's hover tooltip; .cm-tooltip-lint is the list inside it (never on the same element) */
+.cm-tooltip.cm-tooltip-hover {
   background: var(--surface-3);
   border: 0.5px solid var(--border-strong);
   border-radius: 6px;
   box-shadow: var(--shadow);
+  color: var(--text-primary);
   padding: 3px;
   font-family: var(--font-mono);
   font-size: 12px;
-  max-width: 420px;
+  max-width: 560px;
 }
 
 .cm-tooltip-lint .cm-diagnostic {
@@ -793,16 +803,6 @@ kbd {
   text-decoration: none;
   font-weight: 600;
   color: var(--accent-text);
-}
-
-.cm-tooltip.cm-tooltip-lint {
-  background: var(--surface-3);
-  border: 0.5px solid var(--border-strong);
-  border-radius: 6px;
-  box-shadow: var(--shadow);
-  color: var(--text-primary);
-  font-size: 12px;
-  max-width: 560px;
 }
 
 .cm-tooltip-lint .cm-diagnostic {
@@ -1584,6 +1584,16 @@ kbd {
 .input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-muted);
+}
+
+textarea.input.pem {
+  height: auto;
+  flex: none;
+  padding: 6px 8px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre;
 }
 
 .check {

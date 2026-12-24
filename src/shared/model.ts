@@ -23,10 +23,29 @@ interface EnvironmentBase {
   agentLevel?: AgentLevel;
 }
 
+/**
+ * How a MySQL connection is protected. It describes the server, so it belongs to the environment.
+ * - verify: TLS with the certificate verified, against `ca` (PEM) or the public roots. `checkName` can only be false with a `ca`.
+ * - cloudsql: TLS with the instance's CA, fetched by main from Google Cloud (Google IAM credentials only).
+ * - off: no TLS; the password is only sent encrypted with the pinned server public key (PEM). Never with Google IAM.
+ */
+export type MysqlTls =
+  | { mode: 'verify'; ca?: string; checkName: boolean }
+  | { mode: 'cloudsql'; project: string; instance: string }
+  | { mode: 'off'; serverPublicKey: string };
+
+/** The sql_mode flags an environment may turn off for its sessions, tabs and agents alike. */
+export const SQL_MODE_FLAGS = ['ONLY_FULL_GROUP_BY'] as const;
+export type SqlModeFlag = (typeof SQL_MODE_FLAGS)[number];
+
 export interface MysqlEnvironment extends EnvironmentBase {
   engine: 'mysql';
   host: string;
   port: number;
+  /** Absent: saved before the setting existed. It counts as verified TLS with the public roots and needs review. */
+  tls?: MysqlTls;
+  /** Absent when empty. */
+  sqlModeOff?: SqlModeFlag[];
 }
 
 export interface BigqueryEnvironment extends EnvironmentBase {
@@ -108,6 +127,8 @@ export interface CatalogSnapshot extends Catalog {
   agentLevelsLocked?: boolean;
   /** Files that were unreadable at startup and set aside (messages in the app locale). */
   notices: string[];
+  /** The environments still to be given a TLS setting, as a message (app locale); absent when there is none. */
+  tlsReview?: string;
 }
 
 /** Persisted state of one editor tab. Text and environment only; sessions never reconnect by themselves. */
@@ -143,7 +164,7 @@ export type CredentialInput =
 
 /** Environment fields needed to test a connection before saving it. */
 export type EnvironmentDraft =
-  | { engine: 'mysql'; host: string; port: number; defaultDatabase?: string; credentialId: string }
+  | { engine: 'mysql'; host: string; port: number; tls: MysqlTls; defaultDatabase?: string; credentialId: string }
   | { engine: 'bigquery'; gcpProject: string; defaultDatabase?: string; credentialId: string; maxBytesBilled?: number };
 
 export const PRODUCTION_NAMES = ['pro', 'prod', 'production'];

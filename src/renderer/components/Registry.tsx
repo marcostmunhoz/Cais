@@ -10,14 +10,16 @@ import {
   type Credential,
   type Engine,
   type Environment,
+  type MysqlTls,
+  type SqlModeFlag,
 } from '@shared/model';
 import { getDialect } from '@shared/dialects/registry';
-import { GIB, isGcpProjectId } from '@shared/engines';
+import { capabilitiesOf, GIB, isGcpProjectId } from '@shared/engines';
 import { AUTO_COMMIT_MAX_ROWS } from '@shared/agents';
 import type { GcloudAccount } from '@shared/ipc';
 import { MAX_CATALOG_NAME, sameName } from '@shared/names';
 import { duplicateName } from '@shared/scripts';
-import { reloadCatalog, renameProject } from '../lib/actions';
+import { reloadCatalog, renameProject, retrySchema } from '../lib/actions';
 import { m } from '../lib/i18n';
 import { setState, useStore } from '../lib/store';
 import { Modal } from './ui';
@@ -291,6 +293,17 @@ function EnvironmentForm({
   const bigquery = engine === 'bigquery';
   const [host, setHost] = useState(source?.engine === 'mysql' ? source.host : '');
   const [port, setPort] = useState(String(source?.engine === 'mysql' ? source.port : 3306));
+  const sourceTls = source?.engine === 'mysql' ? source.tls : undefined;
+  const [tlsOff, setTlsOff] = useState(sourceTls?.mode === 'off');
+  const [tlsCa, setTlsCa] = useState(sourceTls?.mode === 'verify' ? (sourceTls.ca ?? '') : '');
+  const [checkName, setCheckName] = useState(sourceTls?.mode === 'verify' ? sourceTls.checkName : true);
+  const [serverKey, setServerKey] = useState(sourceTls?.mode === 'off' ? sourceTls.serverPublicKey : '');
+  // Google IAM: the certificate is fetched from Google Cloud unless a CA was pasted
+  const [pasted, setPasted] = useState(sourceTls?.mode === 'verify' && !!sourceTls.ca);
+  const [sqlProject, setSqlProject] = useState(sourceTls?.mode === 'cloudsql' ? sourceTls.project : '');
+  const [sqlInstance, setSqlInstance] = useState(sourceTls?.mode === 'cloudsql' ? sourceTls.instance : '');
+  const [sqlModeOff, setSqlModeOff] = useState<SqlModeFlag[]>(source?.engine === 'mysql' ? (source.sqlModeOff ?? []) : []);
+  const sqlModeFlags = capabilitiesOf(engine).sqlModeFlags;
   const [gcpProject, setGcpProject] = useState(source?.engine === 'bigquery' ? source.gcpProject : '');
   // GiB, 100 filled in on a new environment; empty means no limit
   const [maxGib, setMaxGib] = useState(
@@ -335,6 +348,16 @@ function EnvironmentForm({
     if (!credentialIds.has(credentialId)) setCredentialId(credentialOptions[0]?.id ?? '');
   }, [credentialIds, credentialId, credentialOptions]);
 
+  // Google IAM always uses verified TLS
+  const iam = catalog.credentials.find((c) => c.id === credentialId)?.kind === 'gcloud-iam';
+  const plain = !iam && tlsOff;
+  const automatic = iam && !pasted;
+  const mysqlTls = (): MysqlTls => {
+    if (plain) return { mode: 'off', serverPublicKey: serverKey };
+    if (automatic) return { mode: 'cloudsql', project: sqlProject.trim(), instance: sqlInstance.trim() };
+    return tlsCa.trim() ? { mode: 'verify', ca: tlsCa, checkName } : { mode: 'verify', checkName: true };
+  };
+
   const onName = (value: string) => {
     setName(value);
     if (!productionTouched) setProduction(looksLikeProduction(value));
@@ -371,6 +394,7 @@ function EnvironmentForm({
               engine: 'mysql',
               host: host.trim(),
               port: draftPort,
+              tls: mysqlTls(),
               ...(database.trim() ? { defaultDatabase: database.trim() } : {}),
               credentialId,
             },
@@ -415,7 +439,13 @@ function EnvironmentForm({
         name,
         ...(bigquery
           ? { engine: 'bigquery' as const, gcpProject: gcpProject.trim(), ...(maxBytesBilled !== undefined ? { maxBytesBilled } : {}) }
-          : { engine: 'mysql' as const, host, port: draftPort }),
+          : {
+              engine: 'mysql' as const,
+              host,
+              port: draftPort,
+              tls: mysqlTls(),
+              ...(sqlModeOff.length > 0 ? { sqlModeOff } : {}),
+            }),
         ...(database.trim() ? { defaultDatabase: database.trim() } : {}),
         credentialId,
         production,
@@ -423,6 +453,7 @@ function EnvironmentForm({
         agentLevel: shownLevel,
       });
       await reloadCatalog();
+      retrySchema(env.id);
       setProjectId(pid);
       onSaved(env);
     } catch (e) {
@@ -529,6 +560,26 @@ function EnvironmentForm({
         <label htmlFor="env-db">{v.database[getDialect(engine).databaseTerm]}</label>
         <input id="env-db" className="input" value={database} onChange={(e) => setDatabase(e.target.value)} autoComplete="off" />
       </div>
+      {sqlModeFlags && (
+        <div className="field" role="group" aria-labelledby="env-sql-mode-label" data-testid="env-sql-mode">
+          <span className="label" id="env-sql-mode-label">
+            {v.sqlModeOff}
+          </span>
+          {sqlModeFlags.map((flag) => (
+            <label key={flag} className="check">
+              <input
+                type="checkbox"
+                checked={sqlModeOff.includes(flag)}
+                onChange={(e) => setSqlModeOff(e.target.checked ? [...sqlModeOff, flag] : sqlModeOff.filter((f) => f !== flag))}
+              />
+              <span>
+                <code className="mono">{flag}</code> {v.sqlModeFlag[flag]}
+              </span>
+            </label>
+          ))}
+          <span className="hint">{v.sqlModeHint}</span>
+        </div>
+      )}
       {bigquery && (
         <div className="field">
           <label htmlFor="env-max-gib">{v.maxGib}</label>
@@ -565,6 +616,121 @@ function EnvironmentForm({
         </select>
         {bigquery && <span className="hint" data-testid="env-iam-hint">{credentialOptions.length === 0 ? v.noIamCredential : v.iamHint}</span>}
       </div>
+      {!bigquery && (
+        <>
+          {existing?.engine === 'mysql' && !existing.tls && (
+            <p className="hint" data-testid="env-tls-review" style={{ marginBottom: 10 }}>
+              {v.tlsReview}
+            </p>
+          )}
+          {!iam && (
+            <div className="field">
+              <span className="label">{v.tls}</span>
+              <div className="seg" role="radiogroup" aria-label={v.tls} style={{ alignSelf: 'flex-start' }} data-testid="env-tls">
+                {[false, true].map((off) => (
+                  <button
+                    key={String(off)}
+                    type="button"
+                    role="radio"
+                    aria-checked={tlsOff === off}
+                    className={tlsOff === off ? 'on' : ''}
+                    onClick={() => {
+                      setTlsOff(off);
+                      onDirty?.();
+                    }}
+                  >
+                    {off ? v.tlsOff : v.tlsRequired}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {iam && (
+            <div className="field">
+              <span className="label">{v.tls}</span>
+              <div className="seg" role="radiogroup" aria-label={v.tls} style={{ alignSelf: 'flex-start' }} data-testid="env-tls-iam">
+                {[false, true].map((paste) => (
+                  <button
+                    key={String(paste)}
+                    type="button"
+                    role="radio"
+                    aria-checked={pasted === paste}
+                    className={pasted === paste ? 'on' : ''}
+                    onClick={() => {
+                      setPasted(paste);
+                      onDirty?.();
+                    }}
+                  >
+                    {paste ? v.tlsPasted : v.tlsAutomatic}
+                  </button>
+                ))}
+              </div>
+              {automatic && <span className="hint">{v.tlsAutomaticHint}</span>}
+            </div>
+          )}
+          {automatic ? (
+            <>
+              <div className="field">
+                <label htmlFor="env-sql-project">{v.gcpProject}</label>
+                <input
+                  id="env-sql-project"
+                  className="input"
+                  value={sqlProject}
+                  onChange={(e) => setSqlProject(e.target.value)}
+                  placeholder={v.gcpProjectPlaceholder}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <span className="hint">{v.sqlProjectHint}</span>
+              </div>
+              <div className="field">
+                <label htmlFor="env-sql-instance">{v.sqlInstance}</label>
+                <input
+                  id="env-sql-instance"
+                  className="input"
+                  value={sqlInstance}
+                  onChange={(e) => setSqlInstance(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <span className="hint">{v.sqlInstanceHint}</span>
+              </div>
+            </>
+          ) : plain ? (
+            <div className="field">
+              <label htmlFor="env-tls-key">{v.tlsKey}</label>
+              <textarea
+                id="env-tls-key"
+                className="input pem"
+                rows={4}
+                value={serverKey}
+                onChange={(e) => setServerKey(e.target.value)}
+                placeholder="-----BEGIN PUBLIC KEY-----"
+                spellCheck={false}
+              />
+              <span className="hint">{v.tlsKeyHint}</span>
+            </div>
+          ) : (
+            <div className="field">
+              <label htmlFor="env-tls-ca">{iam ? v.tlsCaIam : v.tlsCa}</label>
+              <textarea
+                id="env-tls-ca"
+                className="input pem"
+                rows={4}
+                value={tlsCa}
+                onChange={(e) => setTlsCa(e.target.value)}
+                placeholder="-----BEGIN CERTIFICATE-----"
+                spellCheck={false}
+              />
+              <span className="hint">{iam ? v.tlsCaIamHint : v.tlsCaHint}</span>
+              <label className="check">
+                <input type="checkbox" checked={!tlsCa.trim() || checkName} disabled={!tlsCa.trim()} onChange={(e) => setCheckName(e.target.checked)} />
+                {v.tlsCheckName}
+              </label>
+            </div>
+          )}
+        </>
+      )}
       <div className="field">
         <label className="check">
           <input

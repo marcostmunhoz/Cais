@@ -105,6 +105,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # A high advisory in what npm installs for the app, or a critical one anywhere, stops the run.
+      - name: Audit dependencies
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm audit --audit-level=critical
+
       # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor,
       # which breaks the Chromium sandbox of Electron on the hosted runner.
       # Relaxed for this job only; the app is never started with --no-sandbox.
