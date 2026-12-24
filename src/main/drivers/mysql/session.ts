@@ -8,6 +8,7 @@ import type { DbSession, DbSessionError, ExecuteOptions, MysqlConnectParams } fr
 import { DriverError } from '../types';
 import { closeQuietly, connect, mysqlParams, query } from './connection';
 import { errorContext, mapMysqlError } from './errors';
+import { parseSqlMode, withoutLexingModes } from './sql-mode';
 import { columnMeta, toCell, type FieldLike } from './values';
 
 const SERVER_STATUS_IN_TRANS = 0x0001;
@@ -19,8 +20,6 @@ const cancelledError = (): DbSessionError => ({
   ref: ref('mainMisc.driver.cancelled'),
   code: 'CANCELLED',
 });
-/** sql_mode flags that change how the server splits strings and quotes: the classifier assumes neither is on. */
-const LEXING_MODES = new Set(['NO_BACKSLASH_ESCAPES', 'ANSI_QUOTES', 'ANSI']);
 
 interface Config {
   config: { charsetNumber: number };
@@ -137,11 +136,7 @@ export class MysqlSession implements DbSession {
       throw new DriverError(info.message, info);
     }
     if (this.ownSqlMode === null && !this.strict) this.ownSqlMode = current;
-    return current
-      .split(',')
-      .map((m) => m.trim().toUpperCase())
-      .filter((m) => /^[A-Z_]+$/.test(m) && !LEXING_MODES.has(m))
-      .join(',');
+    return withoutLexingModes(current);
   }
 
   /**
@@ -157,7 +152,7 @@ export class MysqlSession implements DbSession {
       sqlMode = `, SESSION sql_mode = '${this.sqlMode}'`;
     } else {
       this.sqlMode = null;
-      if (this.ownSqlMode !== null && /^[A-Z_,]*$/.test(this.ownSqlMode)) sqlMode = `, SESSION sql_mode = '${this.ownSqlMode}'`;
+      if (this.ownSqlMode !== null) sqlMode = `, SESSION sql_mode = '${parseSqlMode(this.ownSqlMode).join(',')}'`;
       this.ownSqlMode = null;
     }
     await this.exec(
